@@ -1,0 +1,162 @@
+import { useState } from 'react';
+import { ArrowRight, CloudRainWind, History, Send } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
+import { useAppStore } from '../../store/useAppStore';
+import { StatusPill } from '../../components/StatusPill';
+import { DamageReportCard } from '../results/DamageReportCard';
+import { ApprovalSheet } from '../approval/ApprovalSheet';
+import type { DamageReport } from '../../types/mandimind';
+import type { StartPipelinePayload } from '../capture/HomeScreen';
+
+interface HistoryScreenProps {
+  onRunQueuedSession: (payload: StartPipelinePayload) => void;
+}
+
+export function HistoryScreen({ onRunQueuedSession }: HistoryScreenProps) {
+  const { t } = useTranslation();
+  const sessions = useAppStore((s) => s.sessions);
+  const damageReports = useAppStore((s) => s.damageReports);
+  const offlineMode = useAppStore((s) => s.offlineMode);
+  const openSessionResult = useAppStore((s) => s.openSessionResult);
+  const updateDamageReport = useAppStore((s) => s.updateDamageReport);
+  const openDamageModal = useAppStore((s) => s.openDamageModal);
+
+  const [reviewingReport, setReviewingReport] = useState<DamageReport | null>(
+    null,
+  );
+
+  return (
+    <div className="space-y-5">
+      {/* Weather Damage Reports (only created via "Report weather damage") */}
+      <section className="space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="flex items-center gap-2 text-base font-extrabold text-soil-900">
+            <CloudRainWind
+              className="h-5 w-5 text-sun-700"
+              aria-hidden="true"
+            />
+            {t('history.damageReportsTitle')}
+          </h2>
+          <button
+            type="button"
+            onClick={openDamageModal}
+            className="min-h-[44px] rounded-xl border-2 border-sun-700 bg-sun-50 px-3 py-1.5 text-xs font-extrabold text-sun-700"
+          >
+            + {t('home.weatherDamageCtaButton')}
+          </button>
+        </div>
+
+        {damageReports.length > 0 && (
+          <div className="space-y-3">
+            {damageReports.map((report) => (
+              <DamageReportCard
+                key={report.id}
+                report={report}
+                onReview={(r) => setReviewingReport(r)}
+              />
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* Past Crop Checks */}
+      <section className="space-y-3">
+        <h2 className="flex items-center gap-2 text-base font-extrabold text-soil-900">
+          <History className="h-5 w-5 text-leaf-700" aria-hidden="true" />
+          {t('history.title')}
+        </h2>
+
+        {sessions.length === 0 ? (
+          <div className="card-sunlight p-5 text-center text-sm font-semibold text-soil-900/70">
+            {t('history.empty')}
+          </div>
+        ) : (
+          <div className="space-y-2.5">
+            {sessions.map((item) => (
+              <div
+                key={item.id}
+                className="card-sunlight flex items-center justify-between gap-3 p-3.5"
+              >
+                <div className="flex min-w-0 items-center gap-3">
+                  {item.photoDataUrl && (
+                    <img
+                      src={item.photoDataUrl}
+                      alt={t(`cropPicker.${item.crop}`)}
+                      className="h-14 w-14 shrink-0 rounded-xl border border-soil-200 object-cover"
+                    />
+                  )}
+                  <div className="min-w-0">
+                    <div className="truncate text-sm font-extrabold text-soil-900">
+                      {t(`cropPicker.${item.crop}`)} · {item.quantityQuintals}{' '}
+                      {t('cropPicker.quintalsUnit')}
+                    </div>
+                    {item.diagnosis && (
+                      <div className="truncate text-xs font-semibold text-soil-900/75">
+                        {item.diagnosis.diseaseText ??
+                          (item.diagnosis.diseaseKey
+                            ? t(item.diagnosis.diseaseKey)
+                            : '')}
+                      </div>
+                    )}
+                    <div className="mt-1">
+                      <StatusPill
+                        status={
+                          item.status === 'analyzing'
+                            ? 'queued'
+                            : item.status === 'error'
+                              ? 'retake_needed'
+                              : item.status
+                        }
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                {item.status === 'completed' && (
+                  <button
+                    type="button"
+                    onClick={() => openSessionResult(item.id)}
+                    aria-label={t('history.openResult')}
+                    className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border-2 border-leaf-700 bg-leaf-50 text-leaf-800 hover:bg-leaf-100"
+                  >
+                    <ArrowRight className="h-5 w-5" aria-hidden="true" />
+                  </button>
+                )}
+
+                {item.status === 'queued' && !offlineMode && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onRunQueuedSession({
+                        session: {
+                          ...item,
+                          status: 'analyzing',
+                          traceEvents: [],
+                        },
+                      })
+                    }
+                    className="touch-target inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-sun-600 px-3 py-2 text-xs font-extrabold text-white"
+                  >
+                    <Send className="h-4 w-4" aria-hidden="true" />
+                    <span>{t('home.queuedBannerAction')}</span>
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      <ApprovalSheet
+        report={reviewingReport}
+        onClose={() => setReviewingReport(null)}
+        onSave={(id, patch) => {
+          updateDamageReport(id, patch);
+          setReviewingReport((prev) =>
+            prev && prev.id === id ? { ...prev, ...patch } : prev,
+          );
+        }}
+      />
+    </div>
+  );
+}
