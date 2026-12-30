@@ -2,8 +2,12 @@
 
 from __future__ import annotations
 
+import asyncio
+import hashlib
 import io
 import logging
+import os
+import tempfile
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -15,6 +19,16 @@ from PIL import Image, ImageFilter, ImageStat
 from app.config import Settings, get_settings
 
 logger = logging.getLogger(__name__)
+
+# Lazy-loaded local Whisper model + in-memory TTS cache (no disk persistence of user audio)
+_whisper_model = None
+_tts_cache: Dict[str, bytes] = {}
+
+EDGE_TTS_VOICES: Dict[str, str] = {
+    "mr": "mr-IN-AarohiNeural",
+    "hi": "hi-IN-SwaraNeural",
+    "en": "en-IN-NeerjaNeural",
+}
 
 
 @dataclass
@@ -184,12 +198,112 @@ def load_uploaded_bytes(object_key: str, settings: Optional[Settings] = None) ->
     return None
 
 
+def _get_whisper_model(model_size: str):
+    global _whisper_model
+    if _whisper_model is None:
+        from faster_whisper import WhisperModel
+
+        logger.info("Loading local faster-whisper model '%s' (cpu, int8)...", model_size)
+        _whisper_model = WhisperModel(model_size, device="cpu", compute_type="int8")
+    return _whisper_model
+
+
+def _run_whisper_sync(
+    audio_bytes: bytes,
+    model_size: str,
+    language_hint: Optional[str] = None,
+    include_english_translation: bool = False,
+) -> Tuple[str, str, Optional[str]]:
+    """Transcribe (and optionally translate to English) using local faster-whisper."""
+    model = _get_whisper_model(model_size)
+    tmp_path = None
+    try:
+        with tempfile.NamedTemporaryFile(suffix=".webm", delete=False) as tmp:
+            tmp.write(audio_bytes)
+            tmp_path = tmp.name
+
+        lang_arg = language_hint if language_hint in ("mr", "hi", "en") else None
+        segments, info = model.transcribe(
+            tmp_path,
+            task="transcribe",
+            language=lang_arg,
+            beam_size=2,
+            vad_filter=True,
+        )
+        transcript = " ".join(seg.text.strip() for seg in segments if seg.text).strip()
+        detected_lang = getattr(info, "language", None) or lang_arg or "mr"
+
+        translated_en: Optional[str] = None
+        if include_english_translation and detected_lang != "en" and transcript:
+            en_segments, _ = model.transcribe(
+                tmp_path,
+                task="translate",
+                language=detected_lang,
+                beam_size=2,
+                vad_filter=True,
+            )
+            translated_en = " ".join(
+                seg.text.strip() for seg in en_segments if seg.text
+            ).strip() or None
+
+        return transcript, detected_lang, translated_en
+    finally:
+        if tmp_path and os.path.exists(tmp_path):
+            try:
+                os.remove(tmp_path)
+            except OSError:
+                pass
+
+
+async def transcribe_and_translate_audio(
+    audio_bytes: bytes,
+    language_hint: Optional[str] = None,
+    include_english_translation: bool = True,
+    settings: Optional[Settings] = None,
+) -> Dict[str, Optional[str]]:
+    """Transcribe recorded voice audio with local Whisper and optionally translate to English."""
+    cfg = settings or get_settings()
+    if not audio_bytes or len(audio_bytes) < 64:
+        return {
+            "transcript": "",
+            "detected_language": language_hint or "mr",
+            "translated_english": None,
+            "provider": "empty_audio",
+        }
+
+    if cfg.whisper_enabled:
+        try:
+            transcript, detected_lang, translated_en = await asyncio.to_thread(
+                _run_whisper_sync,
+                audio_bytes,
+                cfg.whisper_model_size,
+                language_hint,
+                include_english_translation,
+            )
+            if transcript:
+                return {
+                    "transcript": transcript,
+                    "detected_language": detected_lang,
+                    "translated_english": translated_en,
+                    "provider": f"faster_whisper_{cfg.whisper_model_size}",
+                }
+        except Exception as exc:
+            logger.warning("Local Whisper transcription failed: %s", exc)
+
+    return {
+        "transcript": "",
+        "detected_language": language_hint or "mr",
+        "translated_english": None,
+        "provider": "whisper_unavailable",
+    }
+
+
 async def transcribe_marathi_audio(
     audio_bytes: Optional[bytes],
     fallback_text: Optional[str] = None,
     settings: Optional[Settings] = None,
 ) -> Tuple[str, str]:
-    """Transcribe Marathi audio using Cloud Speech-to-Text v2 (Chirp mr-IN)."""
+    """Transcribe Marathi audio using Cloud STT v2 (Chirp mr-IN) or local faster-whisper."""
     cfg = settings or get_settings()
     if audio_bytes and cfg.gcp_project_id:
         try:
@@ -218,6 +332,19 @@ async def transcribe_marathi_audio(
                 return transcript, "cloud_stt_v2_chirp"
         except Exception as exc:
             logger.warning("Cloud STT v2 fallback triggered: %s", exc)
+
+    if audio_bytes and cfg.whisper_enabled and len(audio_bytes) >= 512:
+        try:
+            res = await transcribe_and_translate_audio(
+                audio_bytes,
+                language_hint=None,
+                include_english_translation=False,
+                settings=cfg,
+            )
+            if res.get("transcript"):
+                return str(res["transcript"]), str(res["provider"])
+        except Exception as exc:
+            logger.warning("Local Whisper fallback triggered: %s", exc)
 
     if fallback_text and fallback_text.strip():
         return fallback_text.strip(), "typed_input"
@@ -251,11 +378,45 @@ def build_marathi_summary_script(
     )
 
 
+async def synthesize_edge_tts_bytes(
+    text: str,
+    language: str = "mr",
+) -> bytes:
+    """Synthesize natural Marathi/Hindi/English MP3 audio via Microsoft Edge Neural TTS."""
+    clean_text = text.strip()[:1200]
+    if not clean_text:
+        return b""
+
+    lang_key = (language or "mr")[:2].lower()
+    voice = EDGE_TTS_VOICES.get(lang_key, EDGE_TTS_VOICES["mr"])
+    cache_key = hashlib.sha256(f"{voice}:{clean_text}".encode("utf-8")).hexdigest()
+
+    if cache_key in _tts_cache:
+        return _tts_cache[cache_key]
+
+    import edge_tts
+
+    communicate = edge_tts.Communicate(clean_text, voice=voice, rate="-5%")
+    audio_chunks: list[bytes] = []
+    async for chunk in communicate.stream():
+        if chunk.get("type") == "audio" and chunk.get("data"):
+            audio_chunks.append(chunk["data"])
+
+    audio_bytes = b"".join(audio_chunks)
+    if audio_bytes:
+        # Keep cache bounded (~64 entries)
+        if len(_tts_cache) >= 64:
+            _tts_cache.pop(next(iter(_tts_cache)))
+        _tts_cache[cache_key] = audio_bytes
+    return audio_bytes
+
+
 async def synthesize_marathi_tts(
     script_text: str,
     settings: Optional[Settings] = None,
+    language: str = "mr",
 ) -> Tuple[Optional[str], str]:
-    """Synthesize ~60-word Marathi TTS via Cloud Text-to-Speech and return a short-lived signed URL."""
+    """Synthesize ~60-word Marathi/Hindi/English TTS via Cloud TTS or free Edge Neural TTS."""
     cfg = settings or get_settings()
     if cfg.gcp_project_id:
         try:
@@ -286,6 +447,22 @@ async def synthesize_marathi_tts(
             )
             return signed_url, "cloud_tts_mr_in"
         except Exception as exc:
-            logger.warning("Cloud TTS unavailable, returning transcript-only: %s", exc)
+            logger.warning("Cloud TTS unavailable, trying Edge Neural TTS: %s", exc)
+
+    if cfg.edge_tts_enabled:
+        try:
+            mp3_bytes = await synthesize_edge_tts_bytes(script_text, language=language)
+            if mp3_bytes:
+                object_key = f"tts/summary-{uuid4().hex[:12]}.mp3"
+                _, signed_url = upload_bytes_and_sign_get(
+                    object_key=object_key,
+                    payload=mp3_bytes,
+                    content_type="audio/mpeg",
+                    local_route_prefix="/v1/media/tts",
+                    settings=cfg,
+                )
+                return signed_url, "edge_tts_neural"
+        except Exception as exc:
+            logger.warning("Edge Neural TTS unavailable, returning transcript-only: %s", exc)
 
     return None, "browser_tts_fallback"

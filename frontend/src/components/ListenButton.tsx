@@ -1,21 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
-import { Square, Volume2 } from 'lucide-react';
+import { Loader2, Square, Volume2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { API_BASE_URL } from '../lib/api';
 
 interface ListenButtonProps {
   text: string;
   fallbackAudioUrl?: string;
   compact?: boolean;
   className?: string;
-}
-
-function hasMarathiSpeechVoice(): boolean {
-  if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
-    return false;
-  }
-  return window.speechSynthesis
-    .getVoices()
-    .some((v) => v.lang.toLowerCase().startsWith('mr'));
 }
 
 export function ListenButton({
@@ -26,64 +18,33 @@ export function ListenButton({
 }: ListenButtonProps) {
   const { t, i18n } = useTranslation();
   const [isPlaying, setIsPlaying] = useState(false);
+  const [isLoading, setIsLoading] = useState(false);
   const [usedFallbackFile, setUsedFallbackFile] = useState(false);
-  const [fallbackAvailable, setFallbackAvailable] = useState<boolean>(
-    Boolean(fallbackAudioUrl),
-  );
-  const [marathiVoicePresent, setMarathiVoicePresent] = useState<boolean>(() =>
-    hasMarathiSpeechVoice(),
-  );
   const audioRef = useRef<HTMLAudioElement | null>(null);
 
-  const lang = i18n.language || 'mr';
-  const isMarathi = lang.startsWith('mr');
+  const lang = (i18n.language || 'mr').slice(0, 2);
+  const normalizedLang = lang === 'hi' ? 'hi' : lang === 'en' ? 'en' : 'mr';
 
   const stopPlayback = () => {
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       window.speechSynthesis.cancel();
     }
     if (audioRef.current) {
+      audioRef.current.onplaying = null;
+      audioRef.current.onended = null;
+      audioRef.current.onerror = null;
       audioRef.current.pause();
-      audioRef.current.currentTime = 0;
+      audioRef.current.removeAttribute('src');
+      audioRef.current.load();
     }
+    setIsLoading(false);
     setIsPlaying(false);
   };
 
+  // Stop playback when language or text changes so switching Marathi <-> Hindi <-> English stays in sync
   useEffect(() => {
-    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
-    const syncVoices = () => setMarathiVoicePresent(hasMarathiSpeechVoice());
-    syncVoices();
-    window.speechSynthesis.addEventListener?.('voiceschanged', syncVoices);
-    return () => {
-      window.speechSynthesis.removeEventListener?.('voiceschanged', syncVoices);
-    };
-  }, []);
-
-  // Verify the scenario's bundled Marathi audio file exists; if missing, show text only
-  useEffect(() => {
-    if (!fallbackAudioUrl) {
-      setFallbackAvailable(false);
-      return;
-    }
-    let cancelled = false;
-    setFallbackAvailable(true);
-
-    void fetch(fallbackAudioUrl, { method: 'HEAD' })
-      .then((res) => {
-        if (cancelled) return;
-        const ct = res.headers.get('content-type') || '';
-        const isValidAudio =
-          res.ok && (ct.startsWith('audio/') || ct === 'application/octet-stream');
-        setFallbackAvailable(isValidAudio);
-      })
-      .catch(() => {
-        if (!cancelled) setFallbackAvailable(false);
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [fallbackAudioUrl]);
+    stopPlayback();
+  }, [normalizedLang, text]);
 
   useEffect(() => {
     return () => {
@@ -91,76 +52,103 @@ export function ListenButton({
     };
   }, []);
 
-  // If Marathi has no system voice and the scenario's fallback audio file is missing,
-  // render nothing so the surrounding UI shows the text only.
-  if (isMarathi && !marathiVoicePresent && !fallbackAvailable) {
-    return null;
-  }
-
-  const handleToggle = () => {
-    if (isPlaying) {
-      stopPlayback();
-      return;
-    }
-
+  const fallbackToBrowserOrBundled = () => {
+    const isMarathi = normalizedLang === 'mr';
     const hasSpeechApi =
       typeof window !== 'undefined' && 'speechSynthesis' in window;
     const voices = hasSpeechApi ? window.speechSynthesis.getVoices() : [];
-    const marathiVoice = voices.find((v) =>
-      v.lang.toLowerCase().startsWith('mr'),
+    const matchedVoice = voices.find((v) =>
+      v.lang.toLowerCase().startsWith(normalizedLang),
     );
 
-    // Use scenario-specific bundled Marathi audio file when no Marathi voice exists
-    if (isMarathi && !marathiVoice) {
-      if (!fallbackAudioUrl || !fallbackAvailable) {
-        setFallbackAvailable(false);
-        return;
-      }
-      setUsedFallbackFile(true);
-      const audio = new Audio(fallbackAudioUrl);
-      audioRef.current = audio;
-      audio.onended = () => setIsPlaying(false);
-      audio.onerror = () => {
-        setIsPlaying(false);
-        setFallbackAvailable(false);
-      };
-      setIsPlaying(true);
-      void audio.play().catch(() => {
-        setIsPlaying(false);
-        setFallbackAvailable(false);
-      });
-      return;
-    }
-
-    setUsedFallbackFile(false);
-
-    if (hasSpeechApi) {
+    if (hasSpeechApi && (!isMarathi || matchedVoice)) {
       window.speechSynthesis.cancel();
       const utterance = new SpeechSynthesisUtterance(text);
       utterance.lang = isMarathi
         ? 'mr-IN'
-        : lang.startsWith('hi')
+        : normalizedLang === 'hi'
           ? 'hi-IN'
           : 'en-IN';
-      if (isMarathi && marathiVoice) {
-        utterance.voice = marathiVoice;
-      } else {
-        const targetPrefix = lang.slice(0, 2).toLowerCase();
-        const matched = voices.find((v) =>
-          v.lang.toLowerCase().startsWith(targetPrefix),
-        );
-        if (matched) utterance.voice = matched;
-      }
+      if (matchedVoice) utterance.voice = matchedVoice;
       utterance.rate = 0.95;
       utterance.onend = () => setIsPlaying(false);
       utterance.onerror = () => setIsPlaying(false);
+      setUsedFallbackFile(false);
+      setIsLoading(false);
       setIsPlaying(true);
       window.speechSynthesis.speak(utterance);
+      return;
     }
+
+    if (fallbackAudioUrl && audioRef.current) {
+      const audio = audioRef.current;
+      setUsedFallbackFile(true);
+      audio.src = fallbackAudioUrl;
+      audio.onplaying = () => {
+        setIsLoading(false);
+        setIsPlaying(true);
+      };
+      audio.onended = () => setIsPlaying(false);
+      audio.onerror = () => {
+        setIsLoading(false);
+        setIsPlaying(false);
+      };
+      void audio.play().catch(() => {
+        setIsLoading(false);
+        setIsPlaying(false);
+      });
+    } else {
+      setIsLoading(false);
+      setIsPlaying(false);
+    }
+  };
+
+  const handleToggle = () => {
+    if (isPlaying || isLoading) {
+      stopPlayback();
+      return;
+    }
+
+    const audio = audioRef.current;
+    if (!audio) {
+      fallbackToBrowserOrBundled();
+      return;
+    }
+
+    // Play synchronously inside the click handler so Chrome/Android never blocks autoplay
+    const useDirectBackendUrl =
+      fallbackAudioUrl &&
+      (fallbackAudioUrl.startsWith('http') ||
+        fallbackAudioUrl.includes('/v1/media/tts'));
+
+    const streamUrl = useDirectBackendUrl
+      ? fallbackAudioUrl
+      : `${API_BASE_URL}/v1/voice/tts?language=${encodeURIComponent(normalizedLang)}&text=${encodeURIComponent(text.slice(0, 1200))}`;
+
+    setIsLoading(true);
+    setUsedFallbackFile(false);
+
+    audio.src = streamUrl;
+    audio.onplaying = () => {
+      setIsLoading(false);
+      setIsPlaying(true);
+    };
+    audio.onended = () => {
+      setIsLoading(false);
+      setIsPlaying(false);
+    };
+    audio.onerror = () => {
+      fallbackToBrowserOrBundled();
+    };
+
+    void audio.play().catch(() => {
+      fallbackToBrowserOrBundled();
+    });
   };
 
   return (
     <div className="inline-flex flex-col items-start gap-1">
+      <audio ref={audioRef} preload="none" className="hidden" />
       <button
         type="button"
         onClick={handleToggle}
@@ -171,7 +159,12 @@ export function ListenButton({
             : 'border-leaf-700 bg-leaf-50 text-leaf-800 hover:bg-leaf-100'
         } ${compact ? 'px-3 py-2 text-xs' : ''} ${className}`}
       >
-        {isPlaying ? (
+        {isLoading ? (
+          <>
+            <Loader2 className="h-4 w-4 shrink-0 animate-spin" aria-hidden="true" />
+            <span>{t('listen.loading')}</span>
+          </>
+        ) : isPlaying ? (
           <>
             <Square className="h-4 w-4 shrink-0 fill-current" aria-hidden="true" />
             <span>{t('listen.stop')}</span>

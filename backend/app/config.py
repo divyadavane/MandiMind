@@ -48,6 +48,11 @@ class Settings(BaseSettings):
     # Local storage for dev/test when GCS/Firestore are not configured
     local_data_dir: str = str(Path(__file__).resolve().parent.parent / ".local_data")
 
+    # Local Whisper STT/translation & Neural Edge TTS (free, no extra API keys)
+    whisper_enabled: bool = True
+    whisper_model_size: str = "small"
+    edge_tts_enabled: bool = True
+
     @property
     def effective_gemini_key(self) -> str:
         return self.google_api_key or self.gemini_api_key

@@ -11,7 +11,8 @@ from uuid import uuid4
 
 from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Request, UploadFile, status
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
+from pydantic import BaseModel, Field
 from sse_starlette.sse import EventSourceResponse
 
 from app.agents.pipeline import run_adk_pipeline
@@ -33,6 +34,8 @@ from app.services.media import (
     build_marathi_summary_script,
     check_image_quality,
     sign_upload_url,
+    synthesize_edge_tts_bytes,
+    transcribe_and_translate_audio,
     transcribe_marathi_audio,
 )
 from app.services.session_store import SessionStore, get_session_store
@@ -62,6 +65,66 @@ async def add_security_headers(request: Request, call_next):
     response.headers["X-Frame-Options"] = "SAMEORIGIN"
     response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
     return response
+
+
+class VoiceTtsRequest(BaseModel):
+    text: str = Field(..., min_length=1, max_length=1200)
+    language: Language = "mr"
+
+
+@app.get("/v1/voice/tts")
+async def voice_tts_get(text: str, language: Language = "mr") -> Response:
+    """Stream natural Marathi/Hindi/English MP3 audio via Edge Neural TTS (browser-gesture safe)."""
+    clean = text.strip()
+    if not clean:
+        raise HTTPException(status_code=400, detail="Text is required")
+    try:
+        mp3_bytes = await synthesize_edge_tts_bytes(clean[:1200], language=language)
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail=f"Voice synthesis unavailable: {type(exc).__name__}")
+    if not mp3_bytes:
+        raise HTTPException(status_code=503, detail="Empty audio output")
+    return Response(
+        content=mp3_bytes,
+        media_type="audio/mpeg",
+        headers={"Cache-Control": "public, max-age=3600"},
+    )
+
+
+@app.post("/v1/voice/tts")
+async def voice_tts(body: VoiceTtsRequest) -> Response:
+    """Generate natural Marathi/Hindi/English MP3 audio via Edge Neural TTS."""
+    try:
+        mp3_bytes = await synthesize_edge_tts_bytes(body.text, language=body.language)
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail=f"Voice synthesis unavailable: {type(exc).__name__}")
+    if not mp3_bytes:
+        raise HTTPException(status_code=503, detail="Empty audio output")
+    return Response(content=mp3_bytes, media_type="audio/mpeg")
+
+
+@app.post("/v1/voice/transcribe")
+async def voice_transcribe(
+    audio: UploadFile = File(...),
+    language: Optional[str] = Form(default=None),
+    translate: bool = Form(default=True),
+    cfg: Settings = Depends(get_settings),
+) -> Dict[str, Any]:
+    """Transcribe (and optionally translate to English) recorded voice audio with local Whisper."""
+    audio_bytes = await audio.read(10 * 1024 * 1024 + 1)
+    await audio.close()
+    if not audio_bytes:
+        raise HTTPException(status_code=400, detail="Audio file is empty.")
+    if len(audio_bytes) > 10 * 1024 * 1024:
+        raise HTTPException(status_code=413, detail="Audio file exceeds 10 MB limit.")
+
+    result = await transcribe_and_translate_audio(
+        audio_bytes=audio_bytes,
+        language_hint=language,
+        include_english_translation=translate,
+        settings=cfg,
+    )
+    return result
 
 
 @app.get("/health")

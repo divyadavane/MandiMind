@@ -81,12 +81,16 @@
     "micErrorDenied": "Microphone permission denied. Please allow mic access in browser settings or type below.",
     "micErrorUnsupported": "Voice recording is not supported on this browser. Please type below.",
     "typeToggle": "Or type",
+    "transcribing": "Transcribing & translating with Whisper...",
+    "transcriptLabel": "Spoken question",
+    "translationLabel": "English translation",
     "hideType": "Hide typing",
     "typePlaceholder": "Type your question here (optional)..."
   },
   "listen": {
     "play": "Listen",
     "stop": "Stop",
+    "loading": "Generating voice...",
     "playingMarathiAudio": "Playing Marathi audio",
     "usingFallbackAudio": "No Marathi system voice found; playing bundled Marathi audio."
   },

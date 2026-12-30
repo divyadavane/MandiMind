@@ -12,10 +12,10 @@ import {
 } from './sampleLeaf';
 
 export const SCENARIO_MARATHI_AUDIO_URLS: Record<DemoScenarioId, string> = {
-  happy_path: '/audio/marathi-happy-path.wav',
-  low_confidence: '/audio/marathi-low-confidence.wav',
-  price_fallback: '/audio/marathi-price-fallback.wav',
-  blurry_photo: '/audio/marathi-blurry-photo.wav',
+  happy_path: '/audio/marathi-happy-path.mp3',
+  low_confidence: '/audio/marathi-low-confidence.mp3',
+  price_fallback: '/audio/marathi-price-fallback.mp3',
+  blurry_photo: '/audio/marathi-blurry-photo.mp3',
 };
 
 export const TOMATO_MANDI_ROWS: MandiRow[] = [

@@ -3,6 +3,8 @@ import {
   AlertCircle,
   CheckCircle2,
   Keyboard,
+  Languages,
+  Loader2,
   Mic,
   Pause,
   Play,
@@ -10,6 +12,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { API_BASE_URL } from '../../lib/api';
 
 const MAX_RECORDING_SECONDS = 60;
 
@@ -41,12 +44,14 @@ export function VoiceRecorder({
   onVoiceChange,
   onAudioBlobChange,
 }: VoiceRecorderProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [isRecording, setIsRecording] = useState(false);
   const [seconds, setSeconds] = useState(0);
   const [recordedDuration, setRecordedDuration] = useState(0);
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
+  const [isTranscribing, setIsTranscribing] = useState(false);
+  const [translatedEnglish, setTranslatedEnglish] = useState<string | null>(null);
   const [errorKey, setErrorKey] = useState<string | null>(null);
   const [showTyping, setShowTyping] = useState(false);
 
@@ -140,6 +145,37 @@ export function VoiceRecorder({
         setRecordedDuration(Math.max(1, secondsRef.current));
         setIsPlaying(false);
         onAudioBlobChange?.(blob);
+
+        // Transcribe & translate using local Whisper backend if reachable
+        setIsTranscribing(true);
+        setTranslatedEnglish(null);
+        const fd = new FormData();
+        fd.append('audio', blob, 'voice.webm');
+        const currentLang = (i18n.language || 'mr').slice(0, 2);
+        fd.append('language', currentLang);
+        fd.append('translate', 'true');
+        void fetch(`${API_BASE_URL}/v1/voice/transcribe`, {
+          method: 'POST',
+          body: fd,
+        })
+          .then((res) => (res.ok ? res.json() : null))
+          .then(
+            (data: {
+              transcript?: string;
+              translated_english?: string | null;
+            } | null) => {
+              if (data?.transcript) {
+                onVoiceChange(data.transcript);
+              }
+              if (data?.translated_english) {
+                setTranslatedEnglish(data.translated_english);
+              }
+            },
+          )
+          .catch(() => {
+            // Offline or backend unavailable — audio clip is still kept locally
+          })
+          .finally(() => setIsTranscribing(false));
       };
 
       // Stop any previous playback before recording
@@ -201,6 +237,8 @@ export function VoiceRecorder({
     setAudioUrl(null);
     setRecordedDuration(0);
     setIsPlaying(false);
+    setTranslatedEnglish(null);
+    onVoiceChange(null);
     onAudioBlobChange?.(null);
   };
 
@@ -274,6 +312,33 @@ export function VoiceRecorder({
             className="w-full"
             controls
           />
+
+          {isTranscribing && (
+            <div className="flex items-center gap-2 rounded-lg bg-white px-3 py-2 text-xs font-bold text-leaf-800">
+              <Loader2 className="h-4 w-4 animate-spin shrink-0" aria-hidden="true" />
+              <span>{t('voice.transcribing')}</span>
+            </div>
+          )}
+
+          {!isTranscribing && recordedText && (
+            <div className="space-y-1.5 rounded-lg border border-leaf-600/30 bg-white p-2.5 text-xs">
+              <div className="font-extrabold text-leaf-800">
+                {t('voice.transcriptLabel')}
+              </div>
+              <p className="font-semibold text-soil-900">“{recordedText}”</p>
+              {translatedEnglish && (
+                <div className="mt-1.5 border-t border-soil-200 pt-1.5">
+                  <div className="flex items-center gap-1 font-extrabold text-soil-900/75">
+                    <Languages className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>{t('voice.translationLabel')}</span>
+                  </div>
+                  <p className="mt-0.5 font-medium text-soil-900/85">
+                    {translatedEnglish}
+                  </p>
+                </div>
+              )}
+            </div>
+          )}
 
           <div className="grid grid-cols-2 gap-2">
             <button
