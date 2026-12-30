@@ -1,9 +1,0 @@
-{
-  "approval_id": "apr-ce31ff01f937",
-  "session_id": "sess-8fdbf218c23f",
-  "pdf_sha256": "aae245afd11c1615ec25b34050f66f3dfb217f49aa45924952872795901e379c",
-  "gcs_uri": "local://pdfs/sess-8fdbf218c23f-aae245afd1.pdf",
-  "scheme_name": "Pradhan Mantri Fasal Bima Yojana (PMFBY) — Localized Calamity / Crop Loss",
-  "expires_at": "2026-12-30T10:20:26.173209+00:00",
-  "created_at": "2026-12-30T10:05:26.173209+00:00"
-}

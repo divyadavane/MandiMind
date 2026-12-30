@@ -1,9 +1,0 @@
-{
-  "approval_id": "apr-63cc78d4cd70",
-  "session_id": "sess-exp",
-  "pdf_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-  "gcs_uri": "local://pdfs/test.pdf",
-  "scheme_name": "PMFBY",
-  "expires_at": "2026-12-30T10:05:30.156989+00:00",
-  "created_at": "2026-12-30T10:05:31.156989+00:00"
-}
