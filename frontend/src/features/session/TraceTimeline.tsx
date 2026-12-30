@@ -11,6 +11,7 @@ const AGENT_KEY_MAP: Record<TraceEvent['agent'], string> = {
   validator: 'analysis.agentValidator',
   agronomy: 'analysis.agentAgronomy',
   mandi: 'analysis.agentMandi',
+  subsidy: 'analysis.agentSubsidy',
 };
 
 export function TraceTimeline({ events }: TraceTimelineProps) {
@@ -29,9 +30,9 @@ export function TraceTimeline({ events }: TraceTimelineProps) {
             className="flex items-start gap-2.5 rounded-xl border border-soil-200 bg-white p-2.5 text-xs"
           >
             <div className="mt-0.5 shrink-0">
-              {evt.status === 'error' ? (
+              {evt.status === 'error' || evt.type === 'guardrail_blocked' ? (
                 <XCircle className="h-4 w-4 text-red-700" aria-hidden="true" />
-              ) : evt.status === 'warning' ? (
+              ) : evt.status === 'warning' || evt.type === 'approval_required' ? (
                 <AlertTriangle className="h-4 w-4 text-sun-600" aria-hidden="true" />
               ) : (
                 <CheckCircle2 className="h-4 w-4 text-leaf-700" aria-hidden="true" />
@@ -48,7 +49,10 @@ export function TraceTimeline({ events }: TraceTimelineProps) {
                 </span>
               </div>
               <p className="mt-1 font-semibold text-soil-900">
-                {t(evt.messageKey, evt.messageParams)}
+                {t(evt.messageKey, {
+                  defaultValue: evt.messageKey,
+                  ...evt.messageParams,
+                })}
               </p>
               {evt.tool && (
                 <p className="mt-0.5 font-mono text-[11px] text-soil-900/60">

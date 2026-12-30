@@ -1,10 +1,11 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAppStore } from './store/useAppStore';
 import { runMockAnalysisPipeline } from './mocks/mockPipeline';
-import { analyzeCropLive } from './lib/api';
+import { runLiveSessionV1 } from './lib/api';
 import { TopBar } from './components/TopBar';
 import { BottomNav } from './components/BottomNav';
+import { PwaInstallBanner } from './components/PwaInstallBanner';
 import { WelcomeScreen } from './features/welcome/WelcomeScreen';
 import {
   HomeScreen,
@@ -15,7 +16,8 @@ import { ResultsScreen } from './features/results/ResultsScreen';
 import { HistoryScreen } from './features/history/HistoryScreen';
 import { SettingsScreen } from './features/settings/SettingsScreen';
 import { WeatherDamageModal } from './features/results/WeatherDamageModal';
-import type { Language } from './types/mandimind';
+import { ApprovalSheet } from './features/approval/ApprovalSheet';
+import type { Language, SubsidyPacket } from './types/mandimind';
 
 export function App() {
   const { i18n } = useTranslation();
@@ -24,6 +26,12 @@ export function App() {
   const largeText = useAppStore((s) => s.largeText);
   const useMockMode = useAppStore((s) => s.useMockMode);
   const analyzingSession = useAppStore((s) => s.analyzingSession);
+  const profile = useAppStore((s) => s.profile);
+  const locationConsented = useAppStore((s) => s.consent.location);
+
+  const [pendingApproval, setPendingApproval] = useState<SubsidyPacket | null>(
+    null,
+  );
 
   const startAnalyzingSession = useAppStore((s) => s.startAnalyzingSession);
   const appendTraceEvent = useAppStore((s) => s.appendTraceEvent);
@@ -65,20 +73,26 @@ export function App() {
     const normalizedLang: Language =
       lang === 'hi' ? 'hi' : lang === 'en' ? 'en' : 'mr';
 
-    void analyzeCropLive({
+    void runLiveSessionV1({
       session: payload.session,
       photoFile: payload.photoFile,
       audioBlob: payload.audioBlob,
       language: normalizedLang,
+      profile,
+      locationConsented,
       signal: controller.signal,
+      onTraceEvent: (evt) => appendTraceEvent(evt),
+      onApprovalRequired: (packet) => setPendingApproval(packet),
     }).then(
       (completed) => {
         if (!controller.signal.aborted) {
+          setPendingApproval(null);
           finishAnalyzingSession(completed);
         }
       },
       (err: unknown) => {
         if (controller.signal.aborted) return;
+        setPendingApproval(null);
         const message =
           err instanceof Error ? err.message : 'Live backend request failed.';
         finishAnalyzingSession({
@@ -120,6 +134,7 @@ export function App() {
       <TopBar />
 
       <main className="mx-auto max-w-md px-3 py-4">
+        <PwaInstallBanner />
         {analyzingSession ? (
           <LiveAnalysisScreen
             session={analyzingSession}
@@ -139,6 +154,15 @@ export function App() {
 
       <BottomNav />
       <WeatherDamageModal />
+      {pendingApproval && (
+        <ApprovalSheet
+          report={null}
+          subsidyPacket={pendingApproval}
+          onClose={() => setPendingApproval(null)}
+          onSave={() => {}}
+          onSubsidyDecision={() => setPendingApproval(null)}
+        />
+      )}
     </div>
   );
 }

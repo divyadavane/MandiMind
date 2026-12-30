@@ -1,0 +1,62 @@
+"""Application configuration via environment variables."""
+
+from functools import lru_cache
+from pathlib import Path
+from typing import List
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    """MandiMind backend settings loaded from environment or .env."""
+
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    app_name: str = "MandiMind Backend v2.0"
+    app_env: str = "development"
+    api_base_url: str = "http://localhost:8000"
+    allowed_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
+
+    # Gemini / ADK
+    google_api_key: str = ""
+    gemini_api_key: str = ""
+    supervisor_model: str = "gemini-2.5-pro"
+    worker_model: str = "gemini-2.5-flash"
+    adk_enabled: bool = True
+
+    # GCP / Firebase
+    gcp_project_id: str = ""
+    gcp_location: str = "asia-south1"
+    gcs_bucket_name: str = ""
+    firestore_collection_prefix: str = "mandimind_"
+    firebase_project_id: str = ""
+    firebase_app_check_enforce: bool = False
+    auth_required: bool = False
+
+    # Rate limiting & timeouts
+    rate_limit_per_minute: int = 30
+    weather_timeout_s: float = 2.0
+    mandi_timeout_s: float = 3.0
+    maps_timeout_s: float = 2.0
+    approval_ttl_seconds: int = 900  # 15 minutes
+    signed_url_ttl_seconds: int = 900  # 15 minutes
+
+    # Local storage for dev/test when GCS/Firestore are not configured
+    local_data_dir: str = str(Path(__file__).resolve().parent.parent / ".local_data")
+
+    @property
+    def effective_gemini_key(self) -> str:
+        return self.google_api_key or self.gemini_api_key
+
+    @property
+    def cors_origins(self) -> List[str]:
+        return [o.strip() for o in self.allowed_origins.split(",") if o.strip()]
+
+
+@lru_cache(maxsize=1)
+def get_settings() -> Settings:
+    return Settings()

@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useAppStore } from '../../store/useAppStore';
+import { enqueueOfflineRequest } from '../../lib/offlineQueue';
 import { CropQuantityPicker } from './CropQuantityPicker';
 import { CameraCapture } from './CameraCapture';
 import { VoiceRecorder } from './VoiceRecorder';
@@ -82,6 +83,19 @@ export function HomeScreen({ onStartPipeline }: HomeScreenProps) {
     const newSession = buildNewSession();
     if (offlineMode) {
       queueOfflineSession(newSession);
+      void enqueueOfflineRequest({
+        id: newSession.id,
+        createdAt: newSession.createdAt,
+        crop: newSession.crop,
+        quantityQuintals: newSession.quantityQuintals,
+        language: 'mr',
+        photoDataUrl: newSession.photoDataUrl,
+        voiceText: newSession.customVoiceText,
+        farmerName: profile.name,
+        village: profile.village,
+        district: profile.district,
+        landAreaAcres: profile.landAreaAcres,
+      });
       setPhotoDataUrl(null);
       setPhotoFile(null);
       setVoiceText(null);

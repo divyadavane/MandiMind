@@ -64,7 +64,8 @@
     "useSample": "Use sample leaf",
     "retake": "Retake photo",
     "photoReady": "Photo ready",
-    "tip": "Take a close, clear photo of the leaf in daylight."
+    "tip": "Take a close, clear photo of the leaf in daylight.",
+    "compressing": "Compressing photo & stripping EXIF GPS..."
   },
   "voice": {
     "holdOrTap": "Tap to speak",
@@ -108,7 +109,8 @@
     "retakeBackHome": "Back to Home",
     "errorTitle": "Analysis could not complete",
     "errorSubtitle": "Live Gemini request failed or timed out. Mock results are never shown as real ones.",
-    "retryButton": "Try again"
+    "retryButton": "Try again",
+    "agentSubsidy": "Subsidy & PDF"
   },
   "results": {
     "emptyTitle": "No results yet",
@@ -186,7 +188,13 @@
     "savedDesc": "Now report within 72 hours via the Crop Insurance app or helpline 14447.",
     "copySummary": "Copy summary",
     "copied": "Copied!",
-    "close": "Close"
+    "close": "Close",
+    "countdownLabel": "Approval expires in {{time}}",
+    "expiredLabel": "Approval window expired (15 min)",
+    "approvePacket": "Approve & Sign Packet",
+    "editAndApprove": "Save Edits & Approve",
+    "rejectPacket": "Reject Packet",
+    "reviewPacket": "Review & Approve"
   },
   "history": {
     "title": "Past checks",
@@ -287,5 +295,45 @@
       "lowConfSummary": "The leaf check on your onion crop has low confidence, so no treatment is suggested. Please show this photo to your nearest Krishi Vigyan Kendra advisor. For selling, Lasalgaon Mandi currently shows the strongest net return.",
       "fallbackSummary": "Your tomato leaf check is complete. Avoid spraying due to expected rain. Live mandi rates timed out, so a seven-day rolling median is shown. Pimpalgaon Baswant Mandi shows the highest estimated net profit."
     }
+  },
+  "pdf": {
+    "title": "Scheme & Advisory PDF Packet",
+    "openFull": "Open Full PDF"
+  },
+  "pwa": {
+    "installTitle": "Install MandiMind App",
+    "installDesc": "Works offline in the field with one tap.",
+    "installButton": "Install"
+  },
+  "trace": {
+    "supervisorStarted": "Supervisor (Gemini Pro) started orchestration",
+    "validatorStarted": "Validator started media & safety checks",
+    "imageCheckCalled": "Checking leaf photo sharpness & brightness",
+    "imageCheckPassed": "Leaf photo quality verified",
+    "imageBlurry": "Photo is blurry — retake requested",
+    "sttCalled": "Transcribing Marathi voice (Chirp mr-IN)",
+    "sttDone": "Voice transcription ready",
+    "agronomyStarted": "Agronomy agent started (parallel)",
+    "weatherCalled": "Fetching local weather & spray window",
+    "weatherDone": "Weather spray window ready",
+    "weatherFallback": "Weather timed out (2s) — using safe morning fallback",
+    "icarCalled": "Querying ICAR & KVK IPM citations",
+    "icarDone": "ICAR IPM citations retrieved",
+    "dosageWithheld": "Confidence < 80% — dosage withheld, KVK escalation enabled",
+    "guardrailBlocked": "Blocked by CIB&RC / safety guardrail",
+    "mandiStarted": "Mandi agent started (parallel)",
+    "mandiPricesCalled": "Fetching mandi prices & distance matrix",
+    "mandiPricesDone": "Mandi net-margin comparison ready",
+    "mandiFallback": "Mandi API timed out (3s) — using 7-day rolling median",
+    "subsidyStarted": "Subsidy executor generating deterministic PDF",
+    "schemesPdfCalled": "Generating PMFBY / Horticulture PDF with leaf photo",
+    "schemesPdfDone": "PDF generated & SHA-256 persisted",
+    "approvalRequired": "Waiting for farmer HITL approval (15-min window)",
+    "ttsCalled": "Generating ~60-word Marathi voice summary",
+    "ttsDone": "Marathi voice summary ready",
+    "completed": "Analysis complete",
+    "completedRetake": "Retake photo required",
+    "completedBlocked": "Request blocked by safety guardrail",
+    "error": "Pipeline error"
   }
 }

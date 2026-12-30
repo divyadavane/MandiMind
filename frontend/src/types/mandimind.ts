@@ -24,25 +24,37 @@ export type TraceEventType =
   | 'tool_called'
   | 'tool_result'
   | 'fallback_used'
+  | 'guardrail_blocked'
+  | 'approval_required'
   | 'validation_failed'
   | 'completed';
 
 export interface TraceEvent {
   id: string;
+  seq?: number;
   type: TraceEventType;
-  agent: 'supervisor' | 'validator' | 'agronomy' | 'mandi';
+  agent: 'supervisor' | 'validator' | 'agronomy' | 'mandi' | 'subsidy';
   tool?: string;
   messageKey: string;
   messageParams?: Record<string, string | number>;
   latencyMs: number;
   status: 'ok' | 'warning' | 'error';
   timestamp: string;
+  data?: Record<string, unknown>;
 }
 
 export interface DiagnosisCandidate {
   nameKey?: string;
   nameText?: string;
   confidence: number;
+}
+
+export interface IcarCitation {
+  doc_id: string;
+  title: string;
+  section: string;
+  source_url: string;
+  snippet: string;
 }
 
 export interface DiagnosisResult {
@@ -60,22 +72,40 @@ export interface DiagnosisResult {
   kvkAdviceKey?: string;
   kvkAdviceText?: string;
   isHealthy?: boolean;
+  dosageWithheld?: boolean;
+  citations?: IcarCitation[];
   sprayWindow?: {
     status: 'avoid' | 'caution' | 'favorable';
-    headlineKey: string;
-    detailKey: string;
+    headlineKey?: string;
+    detailKey?: string;
+    headlineText?: string;
+    detailText?: string;
   };
 }
 
 export interface MandiRow {
   id: string;
   mandiNameKey: string;
+  mandiNameText?: string;
   districtKey: string;
+  districtText?: string;
   distanceKm: number;
+  distanceIsFallback?: boolean;
   modalPricePerQuintal: number;
   transportPerQuintal: number;
   handlingPerQuintal: number;
   recommendedDayKey: string;
+  recommendedDayText?: string;
+}
+
+export interface SubsidyPacket {
+  approvalId: string;
+  schemeName: string;
+  pdfUrl: string;
+  pdfSha256: string;
+  expiresAt: string;
+  status: 'pending' | 'approved' | 'edited_approved' | 'rejected' | 'expired';
+  fields: Record<string, unknown>;
 }
 
 export interface MandiComparison {
@@ -141,4 +171,6 @@ export interface AnalysisSession {
   mandiComparison?: MandiComparison;
   audioSummaryKey?: string;
   audioSummaryText?: string;
+  audioSummaryUrl?: string;
+  subsidyPacket?: SubsidyPacket;
 }
