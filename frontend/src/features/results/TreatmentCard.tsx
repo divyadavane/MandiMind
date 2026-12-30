@@ -1,5 +1,6 @@
 import {
   AlertTriangle,
+  Camera,
   CloudRain,
   Leaf,
   PhoneCall,
@@ -14,9 +15,14 @@ import { ListenButton } from '../../components/ListenButton';
 interface TreatmentCardProps {
   diagnosis: DiagnosisResult;
   photoDataUrl?: string;
+  onRetake?: () => void;
 }
 
-export function TreatmentCard({ diagnosis, photoDataUrl }: TreatmentCardProps) {
+export function TreatmentCard({
+  diagnosis,
+  photoDataUrl,
+  onRetake,
+}: TreatmentCardProps) {
   const { t } = useTranslation();
 
   const diseaseName =
@@ -26,10 +32,12 @@ export function TreatmentCard({ diagnosis, photoDataUrl }: TreatmentCardProps) {
     diagnosis.sourceLabelText ??
     (diagnosis.sourceLabelKey ? t(diagnosis.sourceLabelKey) : '');
   const sprayHeadline = diagnosis.sprayWindow
-    ? t(diagnosis.sprayWindow.headlineKey)
+    ? diagnosis.sprayWindow.headlineText ??
+      (diagnosis.sprayWindow.headlineKey ? t(diagnosis.sprayWindow.headlineKey) : '')
     : '';
   const sprayDetail = diagnosis.sprayWindow
-    ? t(diagnosis.sprayWindow.detailKey)
+    ? diagnosis.sprayWindow.detailText ??
+      (diagnosis.sprayWindow.detailKey ? t(diagnosis.sprayWindow.detailKey) : '')
     : '';
   const careSteps =
     diagnosis.careStepsText ??
@@ -153,6 +161,17 @@ export function TreatmentCard({ diagnosis, photoDataUrl }: TreatmentCardProps) {
             <PhoneCall className="h-4 w-4" aria-hidden="true" />
             <span>{t('results.callKvkButton')}</span>
           </a>
+
+          {onRetake && (
+            <button
+              type="button"
+              onClick={onRetake}
+              className="touch-target flex w-full items-center justify-center gap-2 rounded-xl border-2 border-red-700 bg-white px-4 py-2.5 text-sm font-extrabold text-red-900 hover:bg-red-100"
+            >
+              <Camera className="h-4 w-4" aria-hidden="true" />
+              <span>{t('analysis.retakeButton')}</span>
+            </button>
+          )}
         </div>
       )}
 

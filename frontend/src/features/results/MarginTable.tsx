@@ -24,13 +24,18 @@ export function MarginTable({ comparison }: MarginTableProps) {
   const topNet = topMandi
     ? computeNetProfit(topMandi, comparison.quantityQuintals)
     : 0;
+  const topMandiName = topMandi
+    ? topMandi.mandiNameText ?? (topMandi.mandiNameKey ? t(topMandi.mandiNameKey) : '')
+    : '';
+  const topRecDay = topMandi
+    ? topMandi.recommendedDayText ??
+      (topMandi.recommendedDayKey ? t(topMandi.recommendedDayKey) : '')
+    : '';
 
   const spokenSummary = topMandi
-    ? `${t('results.mandiTitle')}. ${t(topMandi.mandiNameKey)}: ${t(
+    ? `${t('results.mandiTitle')}. ${topMandiName}: ${t(
         'results.netProfit',
-      )} ${formatINR(topNet)}. ${t('results.bestSellDay')}: ${t(
-        topMandi.recommendedDayKey,
-      )}.`
+      )} ${formatINR(topNet)}. ${t('results.bestSellDay')}: ${topRecDay}.`
     : t('results.mandiTitle');
 
   return (
@@ -94,12 +99,13 @@ export function MarginTable({ comparison }: MarginTableProps) {
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
                   <div className="text-base font-extrabold text-soil-900">
-                    {t(row.mandiNameKey)}
+                    {row.mandiNameText ?? (row.mandiNameKey ? t(row.mandiNameKey) : '')}
                   </div>
                   <div className="mt-0.5 flex items-center gap-1 text-xs font-semibold text-soil-900/70">
                     <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>
-                      {row.distanceKm} {t('results.km')} · {t(row.districtKey)}
+                      {row.distanceKm} {t('results.km')} ·{' '}
+                      {row.districtText ?? (row.districtKey ? t(row.districtKey) : '')}
                     </span>
                   </div>
                 </div>
@@ -142,7 +148,8 @@ export function MarginTable({ comparison }: MarginTableProps) {
                     {t('results.bestSellDay')}
                   </div>
                   <div className="text-xs font-extrabold text-leaf-800">
-                    {t(row.recommendedDayKey)}
+                    {row.recommendedDayText ??
+                      (row.recommendedDayKey ? t(row.recommendedDayKey) : '')}
                   </div>
                 </div>
                 <div className="text-right">

@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import { Camera, CheckCircle2, Image as ImageIcon, RefreshCw } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -6,6 +6,8 @@ import {
   SAMPLE_ONION_LEAF_SVG,
   SAMPLE_TOMATO_LEAF_SVG,
 } from '../../mocks/sampleLeaf';
+import { compressAndStripExif } from '../../lib/imageUtils';
+import { useAppStore } from '../../store/useAppStore';
 import type { CropType, DemoScenarioId } from '../../types/mandimind';
 
 interface CameraCaptureProps {
@@ -23,17 +25,27 @@ export function CameraCapture({
 }: CameraCaptureProps) {
   const { t } = useTranslation();
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const locationConsented = useAppStore((s) => s.consent.location);
+  const [compressing, setCompressing] = useState(false);
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        onPhotoChange(reader.result, file);
-      }
-    };
-    reader.readAsDataURL(file);
+    setCompressing(true);
+    try {
+      const processed = await compressAndStripExif(file, locationConsented);
+      onPhotoChange(processed.dataUrl, processed.file);
+    } catch {
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (typeof reader.result === 'string') {
+          onPhotoChange(reader.result, file);
+        }
+      };
+      reader.readAsDataURL(file);
+    } finally {
+      setCompressing(false);
+    }
   };
 
   const handleUseSample = () => {
@@ -102,7 +114,9 @@ export function CameraCapture({
         </div>
       )}
 
-      <p className="text-xs font-medium text-soil-900/75">{t('camera.tip')}</p>
+      <p className="text-xs font-medium text-soil-900/75">
+        {compressing ? t('camera.compressing') : t('camera.tip')}
+      </p>
     </div>
   );
 }

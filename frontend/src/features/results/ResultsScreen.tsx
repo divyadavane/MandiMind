@@ -10,6 +10,8 @@ import { useAppStore } from '../../store/useAppStore';
 import { AudioSummary } from './AudioSummary';
 import { TreatmentCard } from './TreatmentCard';
 import { MarginTable } from './MarginTable';
+import { PdfPreviewCard } from './PdfPreviewCard';
+import { ApprovalSheet } from '../approval/ApprovalSheet';
 import { TraceTimeline } from '../session/TraceTimeline';
 import { SCENARIO_MARATHI_AUDIO_URLS } from '../../mocks/scenarios';
 
@@ -17,10 +19,13 @@ export function ResultsScreen() {
   const { t } = useTranslation();
   const sessions = useAppStore((s) => s.sessions);
   const activeSessionId = useAppStore((s) => s.activeSessionId);
+  const useMockMode = useAppStore((s) => s.useMockMode);
   const setActiveTab = useAppStore((s) => s.setActiveTab);
   const openDamageModal = useAppStore((s) => s.openDamageModal);
+  const finishAnalyzingSession = useAppStore((s) => s.finishAnalyzingSession);
 
-  const [showTrace, setShowTrace] = useState(false);
+  const [showTrace, setShowTrace] = useState(useMockMode);
+  const [approvalOpen, setApprovalOpen] = useState(false);
 
   const session =
     sessions.find((s) => s.id === activeSessionId && s.status === 'completed') ??
@@ -61,36 +66,70 @@ export function ResultsScreen() {
     <div className="space-y-4">
       <AudioSummary
         summaryText={summaryText}
+        audioUrl={session.audioSummaryUrl}
         fallbackAudioUrl={fallbackAudioUrl}
       />
 
       <TreatmentCard
         diagnosis={session.diagnosis}
         photoDataUrl={session.photoDataUrl}
+        onRetake={() => setActiveTab('home')}
       />
 
       <MarginTable comparison={session.mandiComparison} />
 
+      {session.subsidyPacket && (
+        <PdfPreviewCard
+          packet={session.subsidyPacket}
+          onOpenApproval={() => setApprovalOpen(true)}
+        />
+      )}
+
       {session.traceEvents.length > 0 && (
         <div className="space-y-2">
-          <button
-            type="button"
-            onClick={() => setShowTrace((v) => !v)}
-            className="touch-target flex w-full items-center justify-between rounded-xl border-2 border-soil-200 bg-white px-4 py-3 text-sm font-extrabold text-soil-900"
-          >
-            <span>
-              {showTrace
-                ? t('analysis.traceToggleHide')
-                : t('analysis.traceToggleShow')}
-            </span>
-            {showTrace ? (
-              <ChevronUp className="h-5 w-5" aria-hidden="true" />
-            ) : (
-              <ChevronDown className="h-5 w-5" aria-hidden="true" />
-            )}
-          </button>
-          {showTrace && <TraceTimeline events={session.traceEvents} />}
+          {!useMockMode && (
+            <button
+              type="button"
+              onClick={() => setShowTrace((v) => !v)}
+              className="touch-target flex w-full items-center justify-between rounded-xl border-2 border-soil-200 bg-white px-4 py-3 text-sm font-extrabold text-soil-900"
+            >
+              <span>
+                {showTrace
+                  ? t('analysis.traceToggleHide')
+                  : t('analysis.traceToggleShow')}
+              </span>
+              {showTrace ? (
+                <ChevronUp className="h-5 w-5" aria-hidden="true" />
+              ) : (
+                <ChevronDown className="h-5 w-5" aria-hidden="true" />
+              )}
+            </button>
+          )}
+          {(useMockMode || showTrace) && (
+            <TraceTimeline events={session.traceEvents} />
+          )}
         </div>
+      )}
+
+      {approvalOpen && session.subsidyPacket && (
+        <ApprovalSheet
+          report={null}
+          subsidyPacket={session.subsidyPacket}
+          onClose={() => setApprovalOpen(false)}
+          onSave={() => {}}
+          onSubsidyDecision={(nextStatus, editedFields) => {
+            finishAnalyzingSession({
+              ...session,
+              subsidyPacket: {
+                ...session.subsidyPacket!,
+                status: nextStatus,
+                fields: editedFields
+                  ? { ...session.subsidyPacket!.fields, ...editedFields }
+                  : session.subsidyPacket!.fields,
+              },
+            });
+          }}
+        />
       )}
 
       {/* Explicit separate weather-damage entry (NEVER triggered by disease diagnosis) */}

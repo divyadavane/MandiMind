@@ -1,0 +1,10 @@
+[project]
+name = "mandimind-backend"
+version = "2.0.0"
+description = "MandiMind v2.0 ADK + FastAPI SSE + HITL backend"
+requires-python = ">=3.11"
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
+pythonpath = ["."]

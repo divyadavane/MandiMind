@@ -4,11 +4,13 @@ import { ListenButton } from '../../components/ListenButton';
 
 interface AudioSummaryProps {
   summaryText: string;
+  audioUrl?: string;
   fallbackAudioUrl?: string;
 }
 
 export function AudioSummary({
   summaryText,
+  audioUrl,
   fallbackAudioUrl,
 }: AudioSummaryProps) {
   const { t } = useTranslation();
@@ -22,10 +24,18 @@ export function AudioSummary({
         </div>
         <ListenButton
           text={summaryText}
-          fallbackAudioUrl={fallbackAudioUrl}
+          fallbackAudioUrl={audioUrl ?? fallbackAudioUrl}
           className="border-white bg-white text-leaf-800 hover:bg-leaf-50"
         />
       </div>
+      {audioUrl && (
+        <audio
+          src={audioUrl}
+          controls
+          className="w-full rounded-lg bg-white/95"
+          preload="metadata"
+        />
+      )}
       <p className="rounded-xl bg-leaf-800/80 p-3 text-sm leading-relaxed text-white/95">
         {summaryText}
       </p>
