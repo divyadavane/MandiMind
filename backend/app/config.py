@@ -19,6 +19,7 @@ class Settings(BaseSettings):
     app_name: str = "MandiMind Backend v2.0"
     app_env: str = "development"
     api_base_url: str = "http://localhost:8000"
+    render_external_url: str = ""
     allowed_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
 
     # Gemini / ADK (model name always comes from .env, default gemini-3.8-flash)
@@ -74,6 +75,13 @@ class Settings(BaseSettings):
     @property
     def cors_origins(self) -> List[str]:
         return [o.strip().rstrip("/") for o in self.allowed_origins.split(",") if o.strip()]
+
+    def model_post_init(self, __context: object) -> None:
+        # On Render, RENDER_EXTERNAL_URL is set automatically; use it if API_BASE_URL is still local
+        if self.render_external_url and (
+            "localhost" in self.api_base_url or "127.0.0.1" in self.api_base_url
+        ):
+            self.api_base_url = self.render_external_url.strip().rstrip("/")
 
 
 @lru_cache(maxsize=1)
