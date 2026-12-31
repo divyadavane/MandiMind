@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import os
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -175,6 +176,90 @@ class SessionStore:
         with audit_file.open("a", encoding="utf-8") as f:
             f.write(json.dumps(record, ensure_ascii=False) + "\n")
         return audit_id
+
+    @staticmethod
+    def _is_cloud_run() -> bool:
+        return bool(os.getenv("K_SERVICE"))
+
+    def save_feedback(
+        self,
+        *,
+        uid: str,
+        session_id: str,
+        crop: str,
+        helpful: bool,
+        reason: Optional[str],
+        comment: Optional[str],
+    ) -> tuple[Dict[str, Any], str]:
+        """Persist non-PII feedback. On Cloud Run, requires Firestore (never writes local files)."""
+        feedback_id = f"fb-{uuid4().hex[:12]}"
+        clean_comment = comment.strip()[:300] if comment and comment.strip() else None
+        record: Dict[str, Any] = {
+            "feedback_id": feedback_id,
+            "uid": uid,
+            "session_id": session_id,
+            "crop": crop,
+            "helpful": helpful,
+            "reason": reason,
+            "comment": clean_comment,
+            "saved_at": utc_now_iso(),
+        }
+
+        fs = self._get_firestore()
+        if fs is not None:
+            try:
+                col = f"{self.settings.firestore_collection_prefix}feedback"
+                fs.collection(col).document(feedback_id).set(record)
+                return record, "firestore"
+            except Exception as exc:
+                if self._is_cloud_run():
+                    raise RuntimeError(f"Firestore feedback write failed on Cloud Run: {exc}") from exc
+                logger.warning("Firestore feedback write failed locally, falling back to local file: %s", exc)
+        elif self._is_cloud_run():
+            raise RuntimeError("Firestore is required for feedback storage on Cloud Run.")
+
+        fb_file = self._local_dir / "feedback_logs.jsonl"
+        with fb_file.open("a", encoding="utf-8") as f:
+            f.write(json.dumps(record, ensure_ascii=False) + "\n")
+        return record, "local"
+
+    def delete_user_feedback(self, uid: str) -> tuple[int, str]:
+        """Delete ONLY feedback records owned by `uid` (verified by backend auth)."""
+        fs = self._get_firestore()
+        if fs is not None:
+            try:
+                col = f"{self.settings.firestore_collection_prefix}feedback"
+                docs = list(fs.collection(col).where("uid", "==", uid).stream())
+                for doc in docs:
+                    doc.reference.delete()
+                return len(docs), "firestore"
+            except Exception as exc:
+                if self._is_cloud_run():
+                    raise RuntimeError(f"Firestore feedback delete failed on Cloud Run: {exc}") from exc
+                logger.warning("Firestore feedback delete failed locally: %s", exc)
+        elif self._is_cloud_run():
+            raise RuntimeError("Firestore is required for feedback deletion on Cloud Run.")
+
+        fb_file = self._local_dir / "feedback_logs.jsonl"
+        if not fb_file.exists():
+            return 0, "local"
+
+        kept: List[str] = []
+        deleted = 0
+        for line in fb_file.read_text(encoding="utf-8").splitlines():
+            if not line.strip():
+                continue
+            try:
+                obj = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if obj.get("uid") == uid:
+                deleted += 1
+            else:
+                kept.append(json.dumps(obj, ensure_ascii=False))
+
+        fb_file.write_text(("\n".join(kept) + "\n") if kept else "", encoding="utf-8")
+        return deleted, "local"
 
 
 _store: Optional[SessionStore] = None

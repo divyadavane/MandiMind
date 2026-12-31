@@ -1,7 +1,9 @@
 import type {
   AnalysisSession,
   CropType,
+  DamageWeatherSnapshot,
   FarmerProfile,
+  FeedbackReason,
   Language,
   MandiComparison,
   SubsidyPacket,
@@ -34,6 +36,8 @@ export async function signAndUploadBlob(
   filename: string,
   locationConsented: boolean,
   signal?: AbortSignal,
+  photoConsented = true,
+  voiceConsented = true,
 ): Promise<string> {
   const auth = getAuthHeaders();
   const signResp = await fetch(`${API_BASE_URL}/v1/uploads/sign`, {
@@ -49,6 +53,8 @@ export async function signAndUploadBlob(
       content_type: blob.type || (kind === 'photo' ? 'image/jpeg' : 'audio/webm'),
       filename,
       location_consented: locationConsented,
+      photo_consented: photoConsented,
+      voice_consented: voiceConsented,
     }),
   });
 
@@ -84,6 +90,8 @@ export interface LiveSessionV1Input {
   audioBlob?: Blob | null;
   language: Language;
   profile: FarmerProfile;
+  photoConsented: boolean;
+  voiceConsented: boolean;
   locationConsented: boolean;
   signal: AbortSignal;
   onTraceEvent: (evt: TraceEvent) => void;
@@ -93,6 +101,8 @@ export interface LiveSessionV1Input {
 function mapSubsidyPacket(raw: Record<string, unknown>): SubsidyPacket {
   return {
     approvalId: String(raw.approval_id ?? ''),
+    documentType:
+      raw.document_type === 'weather_damage' ? 'weather_damage' : 'crop_advice',
     schemeName: String(raw.scheme_name ?? ''),
     pdfUrl: String(raw.pdf_url ?? ''),
     pdfSha256: String(raw.pdf_sha256 ?? ''),
@@ -108,6 +118,8 @@ export async function runLiveSessionV1({
   audioBlob,
   language,
   profile,
+  photoConsented,
+  voiceConsented,
   locationConsented,
   signal,
   onTraceEvent,
@@ -123,6 +135,8 @@ export async function runLiveSessionV1({
       photoFile.name || 'leaf.jpg',
       locationConsented,
       signal,
+      photoConsented,
+      voiceConsented,
     );
   }
   if (audioBlob && audioBlob.size > 0) {
@@ -137,6 +151,8 @@ export async function runLiveSessionV1({
       `voice.${ext}`,
       locationConsented,
       signal,
+      photoConsented,
+      voiceConsented,
     );
   }
 
@@ -156,17 +172,27 @@ export async function runLiveSessionV1({
       photo_object_key: photoObjectKey,
       photo_base64: !photoObjectKey ? session.photoDataUrl : undefined,
       audio_object_key: audioObjectKey,
-      voice_text: session.customVoiceText,
+      voice_text: session.customVoiceText?.trim() || undefined,
       farmer_name: profile.name,
       village: profile.village,
       district: profile.district,
       land_area_acres: profile.landAreaAcres,
+      photo_consented: photoConsented,
+      voice_consented: voiceConsented,
+      location_consented: locationConsented,
       include_subsidy: true,
     }),
   });
 
   if (!createResp.ok) {
-    throw new Error(`Session start failed (HTTP ${createResp.status})`);
+    let detail = `Session start failed (HTTP ${createResp.status})`;
+    try {
+      const errJson = (await createResp.json()) as { detail?: string };
+      if (errJson.detail) detail = errJson.detail;
+    } catch {
+      // ignore non-JSON body
+    }
+    throw new Error(detail);
   }
 
   const created = (await createResp.json()) as {
@@ -202,10 +228,19 @@ export async function runLiveSessionV1({
   const status = String(payload.status ?? 'error');
 
   if (status === 'retake_needed') {
+    const rawKind = String(payload.retake_kind ?? '');
+    const retakeKind: AnalysisSession['retakeKind'] =
+      rawKind === 'wrong_crop' ||
+      rawKind === 'not_a_leaf' ||
+      rawKind === 'unsure' ||
+      rawKind === 'blurry'
+        ? rawKind
+        : 'blurry';
     return {
       ...session,
       status: 'retake_needed',
       isLive: true,
+      retakeKind,
       retakeReasonText: String(payload.retake_reason_text ?? ''),
       retakeTipText: String(payload.retake_tip_text ?? ''),
     };
@@ -230,6 +265,7 @@ export async function runLiveSessionV1({
         crop: session.crop,
         quantityQuintals: Number(rawMandi.quantity_quintals ?? session.quantityQuintals),
         isFallbackData: Boolean(rawMandi.is_fallback_data),
+        isSampleData: rawMandi.is_sample_data !== false,
         asOfTimestamp: String(rawMandi.as_of_timestamp ?? new Date().toISOString()),
         rows: ((rawMandi.rows as Record<string, unknown>[]) ?? []).map((r) => ({
           id: String(r.id ?? ''),
@@ -248,17 +284,49 @@ export async function runLiveSessionV1({
       }
     : undefined;
 
+  const modelUsed = String(payload.model_used ?? '');
+  const resultLanguage = (payload.result_language as Language | undefined) ?? language;
+  const rawSummaryByLang = payload.audio_summary_by_lang as
+    | Partial<Record<Language, string>>
+    | undefined;
+  const audioSummaryLanguage = (payload.audio_summary_language as Language | undefined) ??
+    (payload.audio_summary_url ? resultLanguage : undefined);
+
+  const rawTranslations = rawDiag?.translations as
+    | Record<string, { disease_text?: string; care_steps_text?: string[]; kvk_advice_text?: string }>
+    | undefined;
+  const mappedTranslations: Partial<
+    Record<Language, { diseaseText: string; careStepsText: string[]; kvkAdviceText?: string }>
+  > = {};
+  if (rawTranslations && typeof rawTranslations === 'object') {
+    for (const lcode of ['mr', 'hi', 'en'] as Language[]) {
+      const entry = rawTranslations[lcode];
+      if (entry?.disease_text) {
+        mappedTranslations[lcode] = {
+          diseaseText: String(entry.disease_text),
+          careStepsText: Array.isArray(entry.care_steps_text)
+            ? entry.care_steps_text.map(String)
+            : [],
+          kvkAdviceText: entry.kvk_advice_text ? String(entry.kvk_advice_text) : '',
+        };
+      }
+    }
+  }
+
   return {
     ...session,
     status: 'completed',
     isLive: true,
-    modelUsed: String(payload.model_used ?? 'gemini-2.5-pro'),
+    modelUsed: modelUsed || undefined,
+    resultLanguage,
     audioSummaryText: payload.audio_summary_text
       ? String(payload.audio_summary_text)
       : undefined,
+    audioSummaryByLang: rawSummaryByLang,
     audioSummaryUrl: payload.audio_summary_url
       ? String(payload.audio_summary_url)
       : undefined,
+    audioSummaryLanguage,
     subsidyPacket: rawSubsidy ? mapSubsidyPacket(rawSubsidy) : undefined,
     diagnosis: rawDiag
       ? {
@@ -268,7 +336,7 @@ export async function runLiveSessionV1({
           topCandidates: ((rawDiag.top_candidates as { name: string; confidence: number }[]) ?? []).map(
             (c) => ({ nameText: c.name, confidence: c.confidence }),
           ),
-          sourceLabelText: `Gemini ADK (${String(payload.model_used ?? 'gemini-2.5-pro')})`,
+          sourceLabelText: modelUsed ? `Gemini ADK (${modelUsed})` : 'Gemini ADK',
           careStepsText: (rawDiag.care_steps_text as string[]) ?? [],
           kvkEscalationRequired: Boolean(rawDiag.kvk_escalation_required),
           kvkAdviceText: String(rawDiag.kvk_advice_text ?? ''),
@@ -279,11 +347,14 @@ export async function runLiveSessionV1({
               ? C
               : never
             : never) ?? [],
+          translations:
+            Object.keys(mappedTranslations).length > 0 ? mappedTranslations : undefined,
           sprayWindow: rawSpray
             ? {
                 status: (rawSpray.status as 'avoid' | 'caution' | 'favorable') ?? 'caution',
                 headlineText: String(rawSpray.headline ?? ''),
                 detailText: String(rawSpray.detail ?? ''),
+                isSampleData: rawSpray.is_sample_data !== false,
               }
             : undefined,
         }
@@ -335,6 +406,185 @@ export async function submitApprovalDecision(params: {
     throw new Error(detail);
   }
   return resp.json();
+}
+
+export async function submitSessionFeedback(params: {
+  sessionId: string;
+  crop: CropType;
+  helpful: boolean;
+  reason?: FeedbackReason;
+  comment?: string;
+}): Promise<{
+  feedback_id: string;
+  session_id: string;
+  saved_at: string;
+}> {
+  const auth = getAuthHeaders();
+  const payload: Record<string, unknown> = {
+    session_id: params.sessionId,
+    crop: params.crop,
+    helpful: params.helpful,
+  };
+  if (params.reason) payload.reason = params.reason;
+  if (params.comment && params.comment.trim()) {
+    payload.comment = params.comment.trim().slice(0, 300);
+  }
+
+  const resp = await fetch(`${API_BASE_URL}/v1/feedback`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(auth.jwtToken ? { Authorization: `Bearer ${auth.jwtToken}` } : {}),
+      ...(auth.appCheckToken ? { 'X-Firebase-AppCheck': auth.appCheckToken } : {}),
+    },
+    body: JSON.stringify(payload),
+  });
+
+  if (!resp.ok) {
+    let detail = `HTTP ${resp.status}`;
+    try {
+      const errJson = (await resp.json()) as { detail?: string };
+      if (errJson.detail) detail = errJson.detail;
+    } catch {
+      // ignore non-JSON body
+    }
+    throw new Error(detail);
+  }
+  return resp.json();
+}
+
+export async function deleteOwnFeedback(): Promise<void> {
+  const auth = getAuthHeaders();
+  await fetch(`${API_BASE_URL}/v1/feedback/me`, {
+    method: 'DELETE',
+    headers: {
+      ...(auth.jwtToken ? { Authorization: `Bearer ${auth.jwtToken}` } : {}),
+      ...(auth.appCheckToken ? { 'X-Firebase-AppCheck': auth.appCheckToken } : {}),
+    },
+  });
+}
+
+export async function localizeSessionResult(params: {
+  crop: CropType;
+  targetLanguage: Language;
+  diseaseText: string;
+  careStepsText: string[];
+  kvkAdviceText?: string;
+  topMandiName?: string;
+  netProfit?: number;
+  kvkEscalation?: boolean;
+  signal?: AbortSignal;
+}): Promise<{
+  language: Language;
+  diseaseText: string;
+  careStepsText: string[];
+  kvkAdviceText: string;
+  audioSummaryText: string;
+} | null> {
+  try {
+    const resp = await fetch(`${API_BASE_URL}/v1/results/localize`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        crop: params.crop,
+        target_language: params.targetLanguage,
+        disease_text: params.diseaseText,
+        care_steps_text: params.careStepsText,
+        kvk_advice_text: params.kvkAdviceText ?? '',
+        top_mandi_name: params.topMandiName ?? '',
+        net_profit: params.netProfit ?? 0,
+        kvk_escalation: Boolean(params.kvkEscalation),
+      }),
+      signal: params.signal,
+    });
+    if (!resp.ok) return null;
+    const data = (await resp.json()) as {
+      language: Language;
+      disease_text: string;
+      care_steps_text?: string[];
+      kvk_advice_text?: string;
+      audio_summary_text?: string;
+    };
+    return {
+      language: data.language,
+      diseaseText: data.disease_text,
+      careStepsText: data.care_steps_text ?? [],
+      kvkAdviceText: data.kvk_advice_text ?? '',
+      audioSummaryText: data.audio_summary_text ?? '',
+    };
+  } catch {
+    return null;
+  }
+}
+
+export async function fetchDamageWeatherHistory(params: {
+  incidentDateTimeIso: string;
+  locationConsented: boolean;
+  lat?: number | null;
+  lon?: number | null;
+  village: string;
+  district: string;
+}): Promise<DamageWeatherSnapshot> {
+  const auth = getAuthHeaders();
+  const fallbackUnavailable = (): DamageWeatherSnapshot => ({
+    available: false,
+    reason: 'api_unavailable',
+    message: 'Weather data not available',
+    source: null,
+    attribution: null,
+    fetchedAt: new Date().toISOString(),
+    locationPrecision: 'unavailable',
+  });
+
+  try {
+    const resp = await fetch(`${API_BASE_URL}/v1/weather/damage-history`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(auth.jwtToken ? { Authorization: `Bearer ${auth.jwtToken}` } : {}),
+        ...(auth.appCheckToken ? { 'X-Firebase-AppCheck': auth.appCheckToken } : {}),
+      },
+      body: JSON.stringify({
+        incident_datetime: params.incidentDateTimeIso,
+        location_consented: params.locationConsented,
+        lat: params.lat ?? null,
+        lon: params.lon ?? null,
+        village: params.village,
+        district: params.district,
+      }),
+    });
+
+    if (!resp.ok) {
+      return fallbackUnavailable();
+    }
+
+    const raw = (await resp.json()) as Record<string, unknown>;
+    const available = Boolean(raw.available);
+    return {
+      available,
+      reason: raw.reason ? String(raw.reason) : null,
+      message: raw.message ? String(raw.message) : null,
+      source: available && raw.source ? String(raw.source) : null,
+      attribution: available && raw.attribution ? String(raw.attribution) : null,
+      fetchedAt: String(raw.fetched_at ?? new Date().toISOString()),
+      locationPrecision:
+        raw.location_precision === 'gps'
+          ? 'gps'
+          : raw.location_precision === 'approximate'
+            ? 'approximate'
+            : 'unavailable',
+      locationLabel: raw.location_label ? String(raw.location_label) : null,
+      observedAt: raw.observed_at ? String(raw.observed_at) : null,
+      rainfallMm:
+        typeof raw.rainfall_mm === 'number' ? raw.rainfall_mm : null,
+      windKmh: typeof raw.wind_kmh === 'number' ? raw.wind_kmh : null,
+      windGustKmh:
+        typeof raw.wind_gust_kmh === 'number' ? raw.wind_gust_kmh : null,
+      conditionText: raw.condition_text ? String(raw.condition_text) : null,
+    };
+  } catch {
+    return fallbackUnavailable();
+  }
 }
 
 interface BackendAnalyzeResponse {

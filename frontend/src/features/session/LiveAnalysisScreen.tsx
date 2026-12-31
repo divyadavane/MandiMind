@@ -90,6 +90,16 @@ export function LiveAnalysisScreen({
   }
 
   if (isRetake) {
+    const retakeTitleKey =
+      session.retakeKind === 'wrong_crop'
+        ? 'analysis.wrongCropTitle'
+        : session.retakeKind === 'not_a_leaf'
+          ? 'analysis.notALeafTitle'
+          : session.retakeKind === 'unsure'
+            ? 'analysis.unsureTitle'
+            : 'analysis.retakeTitle';
+    const retakeTitle = t(retakeTitleKey);
+
     const reasonText =
       session.retakeReasonText ??
       (session.retakeReasonKey
@@ -100,6 +110,11 @@ export function LiveAnalysisScreen({
       (session.retakeTipKey
         ? t(session.retakeTipKey)
         : t('mock.retake.blurryTip'));
+
+    const fallbackAudioUrl =
+      !session.isLive && (!session.retakeKind || session.retakeKind === 'blurry')
+        ? SCENARIO_MARATHI_AUDIO_URLS.blurry_photo
+        : undefined;
 
     return (
       <div className="space-y-4">
@@ -114,7 +129,7 @@ export function LiveAnalysisScreen({
             />
             <div>
               <h2 className="text-lg font-extrabold text-red-900">
-                {t('analysis.retakeTitle')}
+                {retakeTitle}
               </h2>
               <p className="mt-1 text-sm font-semibold text-red-900/90">
                 {reasonText}
@@ -125,7 +140,7 @@ export function LiveAnalysisScreen({
           {session.photoDataUrl && (
             <img
               src={session.photoDataUrl}
-              alt={t('analysis.retakeTitle')}
+              alt={retakeTitle}
               className="h-40 w-full rounded-xl border-2 border-red-300 object-cover"
             />
           )}
@@ -135,8 +150,9 @@ export function LiveAnalysisScreen({
           </div>
 
           <ListenButton
-            text={`${t('analysis.retakeTitle')}. ${reasonText} ${tipText}`}
-            fallbackAudioUrl={SCENARIO_MARATHI_AUDIO_URLS.blurry_photo}
+            text={`${retakeTitle}. ${reasonText} ${tipText}`}
+            fallbackAudioUrl={fallbackAudioUrl}
+            fallbackAudioLanguage={fallbackAudioUrl ? 'mr' : undefined}
           />
 
           <button

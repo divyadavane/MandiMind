@@ -3,16 +3,24 @@ import { persist } from 'zustand/middleware';
 import type {
   AnalysisSession,
   AppTab,
+  AuthUser,
   ConsentState,
   CropType,
   DamageReport,
   DemoScenarioId,
   FarmerProfile,
+  SessionFeedbackRecord,
 } from '../types/mandimind';
 import { INITIAL_HISTORY_SESSIONS } from '../mocks/scenarios';
 
+/** Drawn/generated SVG illustrations are never real farmer photos. */
+export function isDrawnPicture(url?: string | null): boolean {
+  return Boolean(url && url.startsWith('data:image/svg+xml'));
+}
+
 interface AppState {
   activeTab: AppTab;
+  authUser: AuthUser | null;
   consent: ConsentState;
   profile: FarmerProfile;
   selectedCrop: CropType;
@@ -30,7 +38,11 @@ interface AppState {
   activeDamageReportId: string | null;
   damageModalOpen: boolean;
 
+  feedbackBySession: Record<string, SessionFeedbackRecord>;
+
   setActiveTab: (tab: AppTab) => void;
+  setAuthUser: (user: AuthUser | null) => void;
+  logout: () => void;
   setConsent: (consent: ConsentState) => void;
   updateConsentField: (
     field: 'photo' | 'voice' | 'location',
@@ -57,6 +69,7 @@ interface AppState {
   addDamageReport: (report: DamageReport) => void;
   updateDamageReport: (id: string, patch: Partial<DamageReport>) => void;
   setActiveDamageReportId: (id: string | null) => void;
+  recordSessionFeedback: (record: SessionFeedbackRecord) => void;
 
   deleteAllSavedData: () => void;
 }
@@ -79,13 +92,14 @@ export const useAppStore = create<AppState>()(
   persist(
     (set) => ({
       activeTab: 'home',
+      authUser: null,
       consent: DEFAULT_CONSENT,
       profile: DEFAULT_PROFILE,
       selectedCrop: 'tomato',
       quantityQuintals: 10,
       largeText: false,
       offlineMode: false,
-      useMockMode: true,
+      useMockMode: false,
       demoScenario: 'happy_path',
 
       sessions: INITIAL_HISTORY_SESSIONS,
@@ -95,8 +109,27 @@ export const useAppStore = create<AppState>()(
       damageReports: [],
       activeDamageReportId: null,
       damageModalOpen: false,
+      feedbackBySession: {},
 
       setActiveTab: (tab) => set({ activeTab: tab }),
+      setAuthUser: (authUser) =>
+        set((s) => ({
+          authUser,
+          profile:
+            authUser?.name && (!s.profile.name || s.profile.name === 'रमेश')
+              ? { ...s.profile, name: authUser.name }
+              : s.profile,
+        })),
+      logout: () => {
+        if (typeof window !== 'undefined') {
+          window.localStorage.removeItem('mandimind_jwt');
+        }
+        set({
+          authUser: null,
+          analyzingSession: null,
+          activeTab: 'home',
+        });
+      },
       setConsent: (consent) => set({ consent }),
       updateConsentField: (field, value) =>
         set((s) => ({
@@ -187,9 +220,18 @@ export const useAppStore = create<AppState>()(
 
       setActiveDamageReportId: (id) => set({ activeDamageReportId: id }),
 
+      recordSessionFeedback: (record) =>
+        set((s) => ({
+          feedbackBySession: {
+            ...s.feedbackBySession,
+            [record.sessionId]: record,
+          },
+        })),
+
       deleteAllSavedData: () => {
         if (typeof window !== 'undefined') {
           window.localStorage.removeItem('mandimind_state_v1');
+          window.localStorage.removeItem('mandimind_state_v2');
         }
         set({
           profile: { name: '', village: '', district: '', landAreaAcres: 1 },
@@ -198,12 +240,14 @@ export const useAppStore = create<AppState>()(
           damageReports: [],
           activeDamageReportId: null,
           analyzingSession: null,
+          feedbackBySession: {},
         });
       },
     }),
     {
-      name: 'mandimind_state_v1',
+      name: 'mandimind_state_v2',
       partialize: (state) => ({
+        authUser: state.authUser,
         consent: state.consent,
         profile: state.profile,
         selectedCrop: state.selectedCrop,
@@ -211,9 +255,35 @@ export const useAppStore = create<AppState>()(
         largeText: state.largeText,
         useMockMode: state.useMockMode,
         demoScenario: state.demoScenario,
-        sessions: state.sessions,
-        damageReports: state.damageReports,
+        sessions: state.sessions.map((s) =>
+          isDrawnPicture(s.photoDataUrl) ? { ...s, photoDataUrl: undefined } : s,
+        ),
+        damageReports: state.damageReports.map((r) =>
+          isDrawnPicture(r.photoDataUrl)
+            ? { ...r, photoDataUrl: undefined }
+            : r,
+        ),
+        feedbackBySession: state.feedbackBySession,
       }),
+      onRehydrateStorage: () => (state) => {
+        if (!state) return;
+        // Strip any legacy drawn SVG illustrations from previously saved drafts and checks
+        const hadSvg =
+          state.damageReports.some((r) => isDrawnPicture(r.photoDataUrl)) ||
+          state.sessions.some((s) => isDrawnPicture(s.photoDataUrl));
+        if (hadSvg) {
+          useAppStore.setState({
+            sessions: state.sessions.map((s) =>
+              isDrawnPicture(s.photoDataUrl) ? { ...s, photoDataUrl: undefined } : s,
+            ),
+            damageReports: state.damageReports.map((r) =>
+              isDrawnPicture(r.photoDataUrl)
+                ? { ...r, photoDataUrl: undefined }
+                : r,
+            ),
+          });
+        }
+      },
     },
   ),
 );

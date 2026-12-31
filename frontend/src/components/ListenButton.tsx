@@ -6,6 +6,8 @@ import { API_BASE_URL } from '../lib/api';
 interface ListenButtonProps {
   text: string;
   fallbackAudioUrl?: string;
+  /** Language of fallbackAudioUrl. It is ONLY played when it matches the active UI language. */
+  fallbackAudioLanguage?: 'mr' | 'hi' | 'en';
   compact?: boolean;
   className?: string;
 }
@@ -13,6 +15,7 @@ interface ListenButtonProps {
 export function ListenButton({
   text,
   fallbackAudioUrl,
+  fallbackAudioLanguage,
   compact = false,
   className = '',
 }: ListenButtonProps) {
@@ -20,10 +23,19 @@ export function ListenButton({
   const [isPlaying, setIsPlaying] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [usedFallbackFile, setUsedFallbackFile] = useState(false);
+  const [audioUnavailable, setAudioUnavailable] = useState(false);
   const audioRef = useRef<HTMLAudioElement | null>(null);
 
   const lang = (i18n.language || 'mr').slice(0, 2);
-  const normalizedLang = lang === 'hi' ? 'hi' : lang === 'en' ? 'en' : 'mr';
+  const normalizedLang: 'mr' | 'hi' | 'en' =
+    lang === 'hi' ? 'hi' : lang === 'en' ? 'en' : 'mr';
+
+  // Never use a fallback audio file recorded in a different language
+  const matchingFallbackUrl =
+    fallbackAudioUrl &&
+    (!fallbackAudioLanguage || fallbackAudioLanguage === normalizedLang)
+      ? fallbackAudioUrl
+      : undefined;
 
   const stopPlayback = () => {
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
@@ -41,9 +53,10 @@ export function ListenButton({
     setIsPlaying(false);
   };
 
-  // Stop playback when language or text changes so switching Marathi <-> Hindi <-> English stays in sync
+  // Stop playback and re-check availability when language or text changes
   useEffect(() => {
     stopPlayback();
+    setAudioUnavailable(false);
   }, [normalizedLang, text]);
 
   useEffect(() => {
@@ -53,26 +66,30 @@ export function ListenButton({
   }, []);
 
   const fallbackToBrowserOrBundled = () => {
-    const isMarathi = normalizedLang === 'mr';
     const hasSpeechApi =
       typeof window !== 'undefined' && 'speechSynthesis' in window;
     const voices = hasSpeechApi ? window.speechSynthesis.getVoices() : [];
+    // Strict language match: NEVER fall back to an OS voice in another language
     const matchedVoice = voices.find((v) =>
       v.lang.toLowerCase().startsWith(normalizedLang),
     );
 
-    if (hasSpeechApi && (!isMarathi || matchedVoice)) {
+    if (hasSpeechApi && matchedVoice) {
       window.speechSynthesis.cancel();
       const utterance = new SpeechSynthesisUtterance(text);
-      utterance.lang = isMarathi
-        ? 'mr-IN'
-        : normalizedLang === 'hi'
-          ? 'hi-IN'
-          : 'en-IN';
-      if (matchedVoice) utterance.voice = matchedVoice;
+      utterance.lang =
+        normalizedLang === 'mr'
+          ? 'mr-IN'
+          : normalizedLang === 'hi'
+            ? 'hi-IN'
+            : 'en-IN';
+      utterance.voice = matchedVoice;
       utterance.rate = 0.95;
       utterance.onend = () => setIsPlaying(false);
-      utterance.onerror = () => setIsPlaying(false);
+      utterance.onerror = () => {
+        setIsPlaying(false);
+        setAudioUnavailable(true);
+      };
       setUsedFallbackFile(false);
       setIsLoading(false);
       setIsPlaying(true);
@@ -80,10 +97,10 @@ export function ListenButton({
       return;
     }
 
-    if (fallbackAudioUrl && audioRef.current) {
+    if (matchingFallbackUrl && audioRef.current) {
       const audio = audioRef.current;
       setUsedFallbackFile(true);
-      audio.src = fallbackAudioUrl;
+      audio.src = matchingFallbackUrl;
       audio.onplaying = () => {
         setIsLoading(false);
         setIsPlaying(true);
@@ -92,14 +109,18 @@ export function ListenButton({
       audio.onerror = () => {
         setIsLoading(false);
         setIsPlaying(false);
+        setAudioUnavailable(true);
       };
       void audio.play().catch(() => {
         setIsLoading(false);
         setIsPlaying(false);
+        setAudioUnavailable(true);
       });
     } else {
+      // No audio available in this language — hide audio control and show text only
       setIsLoading(false);
       setIsPlaying(false);
+      setAudioUnavailable(true);
     }
   };
 
@@ -117,12 +138,12 @@ export function ListenButton({
 
     // Play synchronously inside the click handler so Chrome/Android never blocks autoplay
     const useDirectBackendUrl =
-      fallbackAudioUrl &&
-      (fallbackAudioUrl.startsWith('http') ||
-        fallbackAudioUrl.includes('/v1/media/tts'));
+      matchingFallbackUrl &&
+      (matchingFallbackUrl.startsWith('http') ||
+        matchingFallbackUrl.includes('/v1/media/tts'));
 
     const streamUrl = useDirectBackendUrl
-      ? fallbackAudioUrl
+      ? matchingFallbackUrl
       : `${API_BASE_URL}/v1/voice/tts?language=${encodeURIComponent(normalizedLang)}&text=${encodeURIComponent(text.slice(0, 1200))}`;
 
     setIsLoading(true);
@@ -145,6 +166,10 @@ export function ListenButton({
       fallbackToBrowserOrBundled();
     });
   };
+
+  if (audioUnavailable || !text.trim()) {
+    return null;
+  }
 
   return (
     <div className="inline-flex flex-col items-start gap-1">

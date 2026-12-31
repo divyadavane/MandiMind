@@ -1,11 +1,18 @@
 import { useState } from 'react';
-import { ArrowRight, CloudRainWind, History, Send } from 'lucide-react';
+import {
+  ArrowRight,
+  CloudRainWind,
+  History,
+  Send,
+  TrendingUp,
+} from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useAppStore } from '../../store/useAppStore';
 import { StatusPill } from '../../components/StatusPill';
 import { DamageReportCard } from '../results/DamageReportCard';
 import { ApprovalSheet } from '../approval/ApprovalSheet';
-import type { DamageReport } from '../../types/mandimind';
+import { ProgressCheckModal } from './ProgressCheckModal';
+import type { AnalysisSession, DamageReport } from '../../types/mandimind';
 import type { StartPipelinePayload } from '../capture/HomeScreen';
 
 interface HistoryScreenProps {
@@ -24,6 +31,8 @@ export function HistoryScreen({ onRunQueuedSession }: HistoryScreenProps) {
   const [reviewingReport, setReviewingReport] = useState<DamageReport | null>(
     null,
   );
+  const [progressSession, setProgressSession] =
+    useState<AnalysisSession | null>(null);
 
   return (
     <div className="space-y-5">
@@ -53,6 +62,9 @@ export function HistoryScreen({ onRunQueuedSession }: HistoryScreenProps) {
                 key={report.id}
                 report={report}
                 onReview={(r) => setReviewingReport(r)}
+                onAttachPhoto={(id, dataUrl) =>
+                  updateDamageReport(id, { photoDataUrl: dataUrl })
+                }
               />
             ))}
           </div>
@@ -75,70 +87,83 @@ export function HistoryScreen({ onRunQueuedSession }: HistoryScreenProps) {
             {sessions.map((item) => (
               <div
                 key={item.id}
-                className="card-sunlight flex items-center justify-between gap-3 p-3.5"
+                className="card-sunlight p-3.5 space-y-2.5"
               >
-                <div className="flex min-w-0 items-center gap-3">
-                  {item.photoDataUrl && (
-                    <img
-                      src={item.photoDataUrl}
-                      alt={t(`cropPicker.${item.crop}`)}
-                      className="h-14 w-14 shrink-0 rounded-xl border border-soil-200 object-cover"
-                    />
-                  )}
-                  <div className="min-w-0">
-                    <div className="truncate text-sm font-extrabold text-soil-900">
-                      {t(`cropPicker.${item.crop}`)} · {item.quantityQuintals}{' '}
-                      {t('cropPicker.quintalsUnit')}
-                    </div>
-                    {item.diagnosis && (
-                      <div className="truncate text-xs font-semibold text-soil-900/75">
-                        {item.diagnosis.diseaseText ??
-                          (item.diagnosis.diseaseKey
-                            ? t(item.diagnosis.diseaseKey)
-                            : '')}
-                      </div>
-                    )}
-                    <div className="mt-1">
-                      <StatusPill
-                        status={
-                          item.status === 'analyzing'
-                            ? 'queued'
-                            : item.status === 'error'
-                              ? 'retake_needed'
-                              : item.status
-                        }
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex min-w-0 items-center gap-3">
+                    {item.photoDataUrl && !item.photoDataUrl.startsWith('data:image/svg+xml') && (
+                      <img
+                        src={item.photoDataUrl}
+                        alt={t(`cropPicker.${item.crop}`)}
+                        className="h-14 w-14 shrink-0 rounded-xl border border-soil-200 object-cover"
                       />
+                    )}
+                    <div className="min-w-0">
+                      <div className="truncate text-sm font-extrabold text-soil-900">
+                        {t(`cropPicker.${item.crop}`)} · {item.quantityQuintals}{' '}
+                        {t('cropPicker.quintalsUnit')}
+                      </div>
+                      {item.diagnosis && (
+                        <div className="truncate text-xs font-semibold text-soil-900/75">
+                          {item.diagnosis.diseaseText ??
+                            (item.diagnosis.diseaseKey
+                              ? t(item.diagnosis.diseaseKey)
+                              : '')}
+                        </div>
+                      )}
+                      <div className="mt-1">
+                        <StatusPill
+                          status={
+                            item.status === 'analyzing'
+                              ? 'queued'
+                              : item.status === 'error'
+                                ? 'retake_needed'
+                                : item.status
+                          }
+                        />
+                      </div>
                     </div>
                   </div>
+
+                  {item.status === 'completed' && (
+                    <button
+                      type="button"
+                      onClick={() => openSessionResult(item.id)}
+                      aria-label={t('history.openResult')}
+                      className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border-2 border-leaf-700 bg-leaf-50 text-leaf-800 hover:bg-leaf-100"
+                    >
+                      <ArrowRight className="h-5 w-5" aria-hidden="true" />
+                    </button>
+                  )}
+
+                  {item.status === 'queued' && !offlineMode && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onRunQueuedSession({
+                          session: {
+                            ...item,
+                            status: 'analyzing',
+                            traceEvents: [],
+                          },
+                        })
+                      }
+                      className="touch-target inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-sun-600 px-3 py-2 text-xs font-extrabold text-white"
+                    >
+                      <Send className="h-4 w-4" aria-hidden="true" />
+                      <span>{t('home.queuedBannerAction')}</span>
+                    </button>
+                  )}
                 </div>
 
                 {item.status === 'completed' && (
                   <button
                     type="button"
-                    onClick={() => openSessionResult(item.id)}
-                    aria-label={t('history.openResult')}
-                    className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border-2 border-leaf-700 bg-leaf-50 text-leaf-800 hover:bg-leaf-100"
+                    onClick={() => setProgressSession(item)}
+                    className="touch-target flex w-full items-center justify-center gap-2 rounded-xl border-2 border-leaf-700/60 bg-leaf-50/70 px-3 py-2.5 text-sm font-extrabold text-leaf-800 hover:bg-leaf-100"
                   >
-                    <ArrowRight className="h-5 w-5" aria-hidden="true" />
-                  </button>
-                )}
-
-                {item.status === 'queued' && !offlineMode && (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      onRunQueuedSession({
-                        session: {
-                          ...item,
-                          status: 'analyzing',
-                          traceEvents: [],
-                        },
-                      })
-                    }
-                    className="touch-target inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-sun-600 px-3 py-2 text-xs font-extrabold text-white"
-                  >
-                    <Send className="h-4 w-4" aria-hidden="true" />
-                    <span>{t('home.queuedBannerAction')}</span>
+                    <TrendingUp className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span>{t('progress.checkProgressButton')}</span>
                   </button>
                 )}
               </div>
@@ -156,6 +181,11 @@ export function HistoryScreen({ onRunQueuedSession }: HistoryScreenProps) {
             prev && prev.id === id ? { ...prev, ...patch } : prev,
           );
         }}
+      />
+
+      <ProgressCheckModal
+        session={progressSession}
+        onClose={() => setProgressSession(null)}
       />
     </div>
   );

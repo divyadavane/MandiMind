@@ -69,6 +69,122 @@ def check_prompt_injection(text: Optional[str]) -> GuardrailDecision:
     return GuardrailDecision(allowed=True)
 
 
+# Crop-specific keywords/diseases that must NEVER appear when the OTHER crop is selected
+_TOMATO_ONLY_TERMS = (
+    "tomato",
+    "टोमॅटो",
+    "टमाटर",
+    "early blight",
+    "late blight",
+    "septoria",
+    "alternaria solani",
+    "phytophthora infestans",
+    "bacterial speck",
+    "yellow leaf curl",
+    "लवकर येणारा करपा",
+    "प्रारंभिक झुलसा",
+    "अगेती झुलसा",
+)
+
+_ONION_ONLY_TERMS = (
+    "onion",
+    "कांदा",
+    "प्याज",
+    "purple blotch",
+    "जांभळा करपा",
+    "बैंगनी धब्बा",
+    "stemphylium",
+    "iris yellow spot",
+    "onion thrips",
+)
+
+_RETAKE_MESSAGES: Dict[str, Dict[str, Tuple[str, str]]] = {
+    "mr": {
+        "wrong_crop": (
+            "फोटोतील पान निवडलेल्या पिकाशी जुळत नाही.",
+            "कृपया निवडलेले पीक (टोमॅटो / कांदा) तपासा किंवा योग्य पिकाच्या पानाचा नवीन फोटो काढा.",
+        ),
+        "not_a_leaf": (
+            "हा फोटो पिकाच्या पानाचा दिसत नाही.",
+            "कृपया निवडलेल्या पिकाच्या पानाचा स्पष्ट आणि जवळून फोटो काढा.",
+        ),
+        "blurry": (
+            "फोटो अस्पष्ट आहे, त्यामुळे निदान करता येत नाही.",
+            "कृपया स्वच्छ प्रकाशात हात स्थिर ठेवून पानाचा पुन्हा फोटो काढा.",
+        ),
+    },
+    "hi": {
+        "wrong_crop": (
+            "फोटो की पत्ती चुनी गई फसल से मेल नहीं खाती।",
+            "कृपया चुनी गई फसल (टमाटर / प्याज) जाँचें या सही फसल की पत्ती की नई फोटो लें।",
+        ),
+        "not_a_leaf": (
+            "यह फोटो फसल की पत्ती का नहीं दिख रहा है।",
+            "कृपया चुनी गई फसल की पत्ती की साफ और पास से फोटो लें।",
+        ),
+        "blurry": (
+            "फोटो धुंधली है, इसलिए जाँच नहीं हो सकी।",
+            "कृपया अच्छी रोशनी में हाथ स्थिर रखकर पत्ती की दोबारा फोटो लें।",
+        ),
+    },
+    "en": {
+        "wrong_crop": (
+            "The photo does not match the selected crop.",
+            "Please check the selected crop (Tomato / Onion) or take a new photo of the matching leaf.",
+        ),
+        "not_a_leaf": (
+            "This photo does not appear to show a crop leaf.",
+            "Please take a clear close-up photo of the selected crop's leaf.",
+        ),
+        "blurry": (
+            "The photo is too blurry to inspect.",
+            "Please hold the camera steady in bright light and retake the photo.",
+        ),
+    },
+}
+
+
+def check_crop_disease_match(
+    crop: str,
+    diagnosis: Dict[str, Any],
+    language: str = "mr",
+) -> Optional[Tuple[str, str, str]]:
+    """Enforce that the photo & diagnosis match the selected crop.
+
+    Returns (retake_kind, retake_reason, retake_tip) in the selected language if
+    mismatched or invalid, otherwise None.
+    """
+    lang = (language or "mr")[:2].lower()
+    msgs = _RETAKE_MESSAGES.get(lang, _RETAKE_MESSAGES["mr"])
+
+    image_status = str(diagnosis.get("image_status") or "ok").strip().lower()
+    if image_status in ("wrong_crop", "not_a_leaf", "blurry"):
+        reason = str(diagnosis.get("retake_reason") or "").strip() or msgs[image_status][0]
+        tip = str(diagnosis.get("retake_tip") or "").strip() or msgs[image_status][1]
+        return image_status, reason, tip
+
+    # Collect all returned disease strings (primary + top candidates + translations)
+    parts: List[str] = [str(diagnosis.get("disease_text") or "")]
+    for cand in diagnosis.get("top_candidates") or []:
+        if isinstance(cand, dict):
+            parts.append(str(cand.get("name") or ""))
+    translations = diagnosis.get("translations") or {}
+    if isinstance(translations, dict):
+        for loc in translations.values():
+            if isinstance(loc, dict):
+                parts.append(str(loc.get("disease_text") or ""))
+
+    combined = " ".join(parts).lower()
+    selected = (crop or "").strip().lower()
+
+    if selected == "onion" and any(term in combined for term in _TOMATO_ONLY_TERMS):
+        return "wrong_crop", msgs["wrong_crop"][0], msgs["wrong_crop"][1]
+    if selected == "tomato" and any(term in combined for term in _ONION_ONLY_TERMS):
+        return "wrong_crop", msgs["wrong_crop"][0], msgs["wrong_crop"][1]
+
+    return None
+
+
 def before_tool_callback(
     tool_name: str,
     args: Dict[str, Any],

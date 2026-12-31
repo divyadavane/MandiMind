@@ -15,6 +15,9 @@ import {
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useAppStore } from '../../store/useAppStore';
+import { signOutFirebaseAuth } from '../../lib/firebase';
+import { API_BASE_URL, deleteOwnFeedback } from '../../lib/api';
+import { deleteAllFarmWatchData } from '../../lib/farmWatchApi';
 import type { DemoScenarioId, Language } from '../../types/mandimind';
 
 const LANGS: { code: Language; label: string }[] = [
@@ -38,6 +41,7 @@ export function SettingsScreen() {
   const demoScenario = useAppStore((s) => s.demoScenario);
   const profile = useAppStore((s) => s.profile);
   const consent = useAppStore((s) => s.consent);
+  const authUser = useAppStore((s) => s.authUser);
 
   const setLargeText = useAppStore((s) => s.setLargeText);
   const setOfflineMode = useAppStore((s) => s.setOfflineMode);
@@ -47,6 +51,12 @@ export function SettingsScreen() {
   const updateConsentField = useAppStore((s) => s.updateConsentField);
   const withdrawConsent = useAppStore((s) => s.withdrawConsent);
   const deleteAllSavedData = useAppStore((s) => s.deleteAllSavedData);
+  const logout = useAppStore((s) => s.logout);
+
+  const handleLogout = async () => {
+    await signOutFirebaseAuth();
+    logout();
+  };
 
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [cleared, setCleared] = useState(false);
@@ -54,6 +64,12 @@ export function SettingsScreen() {
 
   const handleConfirmDelete = () => {
     deleteAllSavedData();
+    void deleteOwnFeedback().catch(() => {
+      // Offline or unauthenticated — local feedback is already wiped
+    });
+    void deleteAllFarmWatchData(API_BASE_URL).catch(() => {
+      // Offline or unauthenticated — ignore
+    });
     setConfirmDelete(false);
     setCleared(true);
     window.setTimeout(() => setCleared(false), 3000);
@@ -64,6 +80,42 @@ export function SettingsScreen() {
       <h2 className="text-lg font-extrabold text-soil-900">
         {t('settings.title')}
       </h2>
+
+      {/* Account & Quick Logout */}
+      {authUser && (
+        <section className="card-sunlight p-4 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <div className="text-xs font-bold text-soil-900/70">
+                {t('auth.signedInAs')}
+              </div>
+              <div className="truncate text-base font-extrabold text-soil-900">
+                {authUser.name}
+              </div>
+              {(authUser.email || authUser.phone) && (
+                <div className="truncate text-xs font-semibold text-soil-900/75">
+                  {authUser.email || authUser.phone}
+                </div>
+              )}
+            </div>
+            {authUser.photoUrl && (
+              <img
+                src={authUser.photoUrl}
+                alt={authUser.name}
+                className="h-11 w-11 shrink-0 rounded-full border-2 border-leaf-700 object-cover"
+              />
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={() => void handleLogout()}
+            className="touch-target flex w-full items-center justify-center gap-2 rounded-xl border-2 border-red-700/50 bg-red-50 px-4 py-3 text-sm font-extrabold text-red-900 hover:bg-red-100"
+          >
+            <LogOut className="h-4 w-4" aria-hidden="true" />
+            <span>{t('auth.logoutButton')}</span>
+          </button>
+        </section>
+      )}
 
       {/* Language */}
       <section className="card-sunlight p-4 space-y-3">

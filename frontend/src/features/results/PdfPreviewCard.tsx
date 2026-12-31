@@ -1,14 +1,32 @@
-import { ExternalLink, FileCheck2, FileText, ShieldCheck } from 'lucide-react';
+import {
+  Download,
+  ExternalLink,
+  FileCheck2,
+  FileText,
+  Share2,
+  ShieldCheck,
+} from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { SubsidyPacket } from '../../types/mandimind';
+import { ADVICE_PDF_FILENAME } from '../../lib/shareWhatsApp';
 
 interface PdfPreviewCardProps {
   packet: SubsidyPacket;
+  downloadHref?: string | null;
+  onShareWhatsApp?: () => void;
   onOpenApproval?: () => void;
 }
 
-export function PdfPreviewCard({ packet, onOpenApproval }: PdfPreviewCardProps) {
+export function PdfPreviewCard({
+  packet,
+  downloadHref,
+  onShareWhatsApp,
+  onOpenApproval,
+}: PdfPreviewCardProps) {
   const { t } = useTranslation();
+  const isDamage = packet.documentType === 'weather_damage';
+  const heading = isDamage ? t('pdf.damageTitle') : t('pdf.adviceTitle');
+  const effectiveDownloadUrl = downloadHref || packet.pdfUrl;
 
   return (
     <section className="card-sunlight p-4 space-y-3">
@@ -17,7 +35,7 @@ export function PdfPreviewCard({ packet, onOpenApproval }: PdfPreviewCardProps) 
           <FileText className="h-5 w-5 shrink-0 text-leaf-700" aria-hidden="true" />
           <div>
             <h2 className="text-base font-extrabold text-soil-900">
-              {t('pdf.title')}
+              {heading}
             </h2>
             <p className="text-xs font-semibold text-soil-900/75">
               {packet.schemeName}
@@ -32,9 +50,10 @@ export function PdfPreviewCard({ packet, onOpenApproval }: PdfPreviewCardProps) 
 
       <div className="overflow-hidden rounded-xl border-2 border-soil-200 bg-soil-50">
         <iframe
-          src={packet.pdfUrl}
-          title={t('pdf.title')}
-          className="h-56 w-full bg-white"
+          key={packet.pdfUrl}
+          src={`${packet.pdfUrl}#view=FitH`}
+          title={heading}
+          className="h-64 w-full bg-white"
         />
       </div>
 
@@ -50,9 +69,30 @@ export function PdfPreviewCard({ packet, onOpenApproval }: PdfPreviewCardProps) 
           rel="noopener noreferrer"
           className="touch-target flex items-center justify-center gap-2 rounded-xl border-2 border-leaf-700 bg-white px-4 py-2.5 text-sm font-extrabold text-leaf-800 hover:bg-leaf-50"
         >
-          <ExternalLink className="h-4 w-4" aria-hidden="true" />
+          <ExternalLink className="h-4 w-4 shrink-0" aria-hidden="true" />
           <span>{t('pdf.openFull')}</span>
         </a>
+
+        {onShareWhatsApp && !isDamage && (
+          <button
+            type="button"
+            onClick={onShareWhatsApp}
+            className="touch-target flex items-center justify-center gap-2 rounded-xl bg-leaf-700 px-4 py-2.5 text-sm font-extrabold text-white hover:bg-leaf-800"
+          >
+            <Share2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>{t('share.whatsappButton')}</span>
+          </button>
+        )}
+
+        <a
+          href={effectiveDownloadUrl}
+          download={ADVICE_PDF_FILENAME}
+          className="touch-target flex items-center justify-center gap-2 rounded-xl border-2 border-soil-200 bg-soil-50 px-4 py-2.5 text-sm font-extrabold text-soil-900 hover:bg-soil-100"
+        >
+          <Download className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>{t('pdf.downloadPdf')}</span>
+        </a>
+
         {onOpenApproval && packet.status === 'pending' && (
           <button
             type="button"

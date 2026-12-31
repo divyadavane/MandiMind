@@ -1,5 +1,6 @@
 import { AlertTriangle, CheckCircle2, Clock, XCircle } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { useAppStore } from '../../store/useAppStore';
 import type { TraceEvent } from '../../types/mandimind';
 
 interface TraceTimelineProps {
@@ -14,17 +15,35 @@ const AGENT_KEY_MAP: Record<TraceEvent['agent'], string> = {
   subsidy: 'analysis.agentSubsidy',
 };
 
+function formatElapsed(ms: number): string {
+  if (ms >= 1000) {
+    return `${(ms / 1000).toFixed(1)} s`;
+  }
+  return `${ms} ms`;
+}
+
 export function TraceTimeline({ events }: TraceTimelineProps) {
   const { t } = useTranslation();
+  const useMockMode = useAppStore((s) => s.useMockMode);
+
+  // Only show completed/timed events or meaningful milestones; never display misleading "0 ms"
+  const visibleEvents = events.filter(
+    (evt) =>
+      evt.latencyMs > 0 ||
+      evt.type === 'guardrail_blocked' ||
+      evt.type === 'approval_required' ||
+      evt.type === 'fallback_used',
+  );
+  const displayEvents = visibleEvents.length > 0 ? visibleEvents : events;
 
   return (
     <div className="rounded-xl border-2 border-soil-200 bg-soil-50 p-3 space-y-2.5">
       <div className="text-xs font-extrabold uppercase tracking-wide text-soil-900/75">
-        {t('analysis.traceTitle')}
+        {useMockMode ? t('analysis.traceTitleMock') : t('analysis.traceTitle')}
       </div>
 
       <ol className="space-y-2">
-        {events.map((evt) => (
+        {displayEvents.map((evt) => (
           <li
             key={evt.id}
             className="flex items-start gap-2.5 rounded-xl border border-soil-200 bg-white p-2.5 text-xs"
@@ -43,10 +62,12 @@ export function TraceTimeline({ events }: TraceTimelineProps) {
                 <span className="rounded bg-leaf-50 px-1.5 py-0.5 font-extrabold text-leaf-800">
                   {t(AGENT_KEY_MAP[evt.agent])}
                 </span>
-                <span className="inline-flex items-center gap-1 font-semibold text-soil-900/60">
-                  <Clock className="h-3 w-3" aria-hidden="true" />
-                  {evt.latencyMs} ms
-                </span>
+                {evt.latencyMs > 0 && (
+                  <span className="inline-flex items-center gap-1 font-semibold text-soil-900/60">
+                    <Clock className="h-3 w-3" aria-hidden="true" />
+                    {formatElapsed(evt.latencyMs)}
+                  </span>
+                )}
               </div>
               <p className="mt-1 font-semibold text-soil-900">
                 {t(evt.messageKey, {

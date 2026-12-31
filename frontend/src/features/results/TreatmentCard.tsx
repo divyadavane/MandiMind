@@ -2,6 +2,7 @@ import {
   AlertTriangle,
   Camera,
   CloudRain,
+  ExternalLink,
   Leaf,
   PhoneCall,
   ShieldAlert,
@@ -9,8 +10,8 @@ import {
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { DiagnosisResult } from '../../types/mandimind';
-import { ConfidenceBar } from '../../components/ConfidenceBar';
 import { ListenButton } from '../../components/ListenButton';
+import { isDrawnPicture } from '../../store/useAppStore';
 
 interface TreatmentCardProps {
   diagnosis: DiagnosisResult;
@@ -28,9 +29,13 @@ export function TreatmentCard({
   const diseaseName =
     diagnosis.diseaseText ??
     (diagnosis.diseaseKey ? t(diagnosis.diseaseKey) : '');
-  const sourceLabel =
-    diagnosis.sourceLabelText ??
-    (diagnosis.sourceLabelKey ? t(diagnosis.sourceLabelKey) : '');
+  // Only a backend-verified ICAR/KVK document (with a link) may be shown as the source.
+  const verifiedCitation = (diagnosis.citations ?? []).find(
+    (c) => c.verified_document === true && Boolean(c.source_url),
+  );
+  // Show the farmer's own uploaded photo only — never a drawn/sample picture.
+  const realPhotoUrl =
+    photoDataUrl && !isDrawnPicture(photoDataUrl) ? photoDataUrl : undefined;
   const sprayHeadline = diagnosis.sprayWindow
     ? diagnosis.sprayWindow.headlineText ??
       (diagnosis.sprayWindow.headlineKey ? t(diagnosis.sprayWindow.headlineKey) : '')
@@ -69,28 +74,39 @@ export function TreatmentCard({
         <ListenButton text={spokenCardText} compact />
       </div>
 
-      <div className="flex items-center gap-3">
-        {photoDataUrl && (
-          <img
-            src={photoDataUrl}
-            alt={diseaseName}
-            className="h-16 w-16 shrink-0 rounded-xl border-2 border-soil-200 object-cover"
-          />
-        )}
-        <div className="min-w-0 flex-1">
-          <div className="text-lg font-extrabold leading-snug text-soil-900">
-            {diseaseName}
-          </div>
-          <div className="mt-0.5 text-xs font-semibold text-soil-900/70">
-            {t('results.sourcePrefix')}: {sourceLabel}
-          </div>
-        </div>
-      </div>
+      {realPhotoUrl && (
+        <img
+          src={realPhotoUrl}
+          alt={t('results.farmerPhotoAlt')}
+          className="h-44 w-full rounded-xl border-2 border-soil-200 object-cover"
+        />
+      )}
 
-      <ConfidenceBar
-        confidence={diagnosis.confidence}
-        level={diagnosis.confidenceLevel}
-      />
+      <div className="min-w-0">
+        <div className="text-xs font-extrabold uppercase tracking-wide text-leaf-800">
+          {t('results.possibleDiagnosis')}
+        </div>
+        <div className="mt-0.5 text-lg font-extrabold leading-snug text-soil-900">
+          {diseaseName}
+        </div>
+        {verifiedCitation ? (
+          <a
+            href={verifiedCitation.source_url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="mt-1 inline-flex items-center gap-1 text-xs font-bold text-leaf-800 underline"
+          >
+            <span>
+              {t('results.sourcePrefix')}: {t('results.sourceIcarKvk')}
+            </span>
+            <ExternalLink className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          </a>
+        ) : (
+          <div className="mt-1 inline-flex rounded-full border border-sun-600/50 bg-sun-50 px-2.5 py-0.5 text-xs font-bold text-sun-700">
+            {t('results.aiEstimateConfirmKvk')}
+          </div>
+        )}
+      </div>
 
       {/* Spray window / weather banner (only shown when weather data is present; omitted in live agronomy-only mode) */}
       {diagnosis.sprayWindow && (
@@ -108,8 +124,13 @@ export function TreatmentCard({
               <Sun className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
             )}
             <div>
-              <div className="text-xs font-bold uppercase tracking-wide opacity-80">
-                {t('results.sprayWindowTitle')}
+              <div className="flex flex-wrap items-center gap-1.5 text-xs font-bold uppercase tracking-wide opacity-80">
+                <span>{t('results.sprayWindowTitle')}</span>
+                {diagnosis.sprayWindow.isSampleData && (
+                  <span className="rounded-full bg-white/80 px-2 py-0.5 text-[10px] font-extrabold text-sun-700 border border-sun-600/40">
+                    {t('results.sampleWeatherBadge')}
+                  </span>
+                )}
               </div>
               <div className="mt-0.5 text-sm font-extrabold">{sprayHeadline}</div>
               <p className="mt-1 text-xs font-medium leading-relaxed">
@@ -142,14 +163,9 @@ export function TreatmentCard({
             {diagnosis.topCandidates.map((cand, idx) => (
               <div
                 key={cand.nameKey ?? cand.nameText ?? idx}
-                className="flex items-center justify-between text-xs font-bold text-soil-900"
+                className="text-xs font-bold text-soil-900"
               >
-                <span>
-                  {cand.nameText ?? (cand.nameKey ? t(cand.nameKey) : '')}
-                </span>
-                <span className="rounded bg-soil-100 px-2 py-0.5">
-                  {cand.confidence}%
-                </span>
+                • {cand.nameText ?? (cand.nameKey ? t(cand.nameKey) : '')}
               </div>
             ))}
           </div>

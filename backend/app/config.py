@@ -11,7 +11,7 @@ class Settings(BaseSettings):
     """MandiMind backend settings loaded from environment or .env."""
 
     model_config = SettingsConfigDict(
-        env_file=".env",
+        env_file=str(Path(__file__).resolve().parent.parent / ".env"),
         env_file_encoding="utf-8",
         extra="ignore",
     )
@@ -21,12 +21,14 @@ class Settings(BaseSettings):
     api_base_url: str = "http://localhost:8000"
     allowed_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
 
-    # Gemini / ADK
+    # Gemini / ADK (model name always comes from .env, default gemini-3.8-flash)
     google_api_key: str = ""
     gemini_api_key: str = ""
-    supervisor_model: str = "gemini-2.5-pro"
-    worker_model: str = "gemini-2.5-flash"
+    google_weather_api_key: str = ""
+    gemini_model: str = "gemini-3.8-flash"
+    gemini_timeout_seconds: float = 25.0
     adk_enabled: bool = True
+    allow_test_stubs: bool = False
 
     # GCP / Firebase
     gcp_project_id: str = ""
@@ -53,9 +55,21 @@ class Settings(BaseSettings):
     whisper_model_size: str = "small"
     edge_tts_enabled: bool = True
 
+    # Farm Watch scheduler (Cloud Scheduler calls /v1/farm-watch/cron on Cloud Run; in-process timer runs locally only)
+    farm_watch_cron_secret: str = ""
+    farm_watch_interval_seconds: int = 21600  # 6 hours locally
+
     @property
     def effective_gemini_key(self) -> str:
         return self.google_api_key or self.gemini_api_key
+
+    @property
+    def supervisor_model(self) -> str:
+        return self.gemini_model
+
+    @property
+    def worker_model(self) -> str:
+        return self.gemini_model
 
     @property
     def cors_origins(self) -> List[str]:

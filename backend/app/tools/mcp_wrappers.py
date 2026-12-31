@@ -73,7 +73,6 @@ async def fetch_distance_matrix_with_fallback(
     async def _query() -> Dict[str, float]:
         if simulate_timeout:
             await asyncio.sleep(timeout_s + 0.2)
-        await asyncio.sleep(0.04)
         # Road distance ~ 1.25x haversine in live mode
         return {
             mid: round(_haversine_km(origin_lat, origin_lon, dlat, dlon) * 1.25, 1)
@@ -112,7 +111,6 @@ async def fetch_mandi_prices_with_fallback(
     async def _query_live() -> Dict[str, Any]:
         if simulate_timeout:
             await asyncio.sleep(timeout_s + 0.2)
-        await asyncio.sleep(0.05)
         # Live prices slightly above/below rolling median
         live_rows = []
         for idx, m in enumerate(cached["mandis"]):
@@ -176,8 +174,13 @@ async def fetch_mandi_prices_with_fallback(
 
 
 async def query_icar_rag(crop: CropType, disease_hint: str = "") -> List[IcarCitation]:
-    """ICAR / KVK grounded RAG citations for tomato and onion IPM."""
-    await asyncio.sleep(0.03)
+    """ICAR / KVK reference pointers for tomato and onion IPM.
+
+    NOTE: These are placeholder catalogue entries (institute homepages), NOT text retrieved
+    from a real ICAR/KVK document. They keep verified_document=False so the frontend never
+    claims "Source: ICAR / Krishi Vigyan Kendra guidance". Set verified_document=True only
+    once a real document retrieval (RAG over actual ICAR/KVK PDFs) backs the snippet.
+    """
     if crop == "onion":
         return [
             IcarCitation(

@@ -26,6 +26,8 @@ export function CameraCapture({
   const { t } = useTranslation();
   const inputRef = useRef<HTMLInputElement | null>(null);
   const locationConsented = useAppStore((s) => s.consent.location);
+  // Sample pictures are for Mock/demo mode only — never for a real (Live) check
+  const useMockMode = useAppStore((s) => s.useMockMode);
   const [compressing, setCompressing] = useState(false);
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -103,6 +105,7 @@ export function CameraCapture({
             <span>{t('camera.takePhoto')}</span>
           </button>
 
+          {useMockMode && (
           <button
             type="button"
             onClick={handleUseSample}
@@ -111,6 +114,7 @@ export function CameraCapture({
             <ImageIcon className="h-5 w-5 shrink-0" aria-hidden="true" />
             <span>{t('camera.useSample')}</span>
           </button>
+          )}
         </div>
       )}
 

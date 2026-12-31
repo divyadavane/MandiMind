@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ChevronDown,
   ChevronUp,
@@ -11,12 +11,31 @@ import { AudioSummary } from './AudioSummary';
 import { TreatmentCard } from './TreatmentCard';
 import { MarginTable } from './MarginTable';
 import { PdfPreviewCard } from './PdfPreviewCard';
+import { FeedbackCard } from './FeedbackCard';
 import { ApprovalSheet } from '../approval/ApprovalSheet';
 import { TraceTimeline } from '../session/TraceTimeline';
-import { SCENARIO_MARATHI_AUDIO_URLS } from '../../mocks/scenarios';
+import { SCENARIO_MARATHI_AUDIO_URLS, computeNetProfit } from '../../mocks/scenarios';
+import { localizeSessionResult } from '../../lib/api';
+import {
+  buildWhatsAppSummaryText,
+  shareSummaryOnWhatsApp,
+  usePreparedAdvicePdf,
+} from '../../lib/shareWhatsApp';
+import type { DiagnosisResult, Language } from '../../types/mandimind';
+
+/** Strip any stray confidence-percentage phrases from older cached summaries. */
+function stripConfidencePhrases(text: string): string {
+  return text
+    .replace(/\s*with\s+\d+\s*%?\s*(?:percent\s+)?confidence\.?/gi, '')
+    .replace(/\s*\([^)]*\d+\s*(?:%|percent|प्रतिशत|टक्के)[^)]*\)/gi, '')
+    .replace(/\s*आणि\s+विश्वासार्हता\s+\d+\s*टक्के\s+आहे\.?/gi, '')
+    .replace(/\s*\(\s*\d+\s*%\s*\)/g, '')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+}
 
 export function ResultsScreen() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const sessions = useAppStore((s) => s.sessions);
   const activeSessionId = useAppStore((s) => s.activeSessionId);
   const useMockMode = useAppStore((s) => s.useMockMode);
@@ -26,10 +45,81 @@ export function ResultsScreen() {
 
   const [showTrace, setShowTrace] = useState(useMockMode);
   const [approvalOpen, setApprovalOpen] = useState(false);
+  const [shareNotice, setShareNotice] = useState<string | null>(null);
+  const localizingKeyRef = useRef<string | null>(null);
+
+  const rawLang = (i18n.language || 'mr').slice(0, 2);
+  const activeLang: Language =
+    rawLang === 'hi' ? 'hi' : rawLang === 'en' ? 'en' : 'mr';
 
   const session =
     sessions.find((s) => s.id === activeSessionId && s.status === 'completed') ??
     sessions.find((s) => s.status === 'completed');
+
+  // Pre-fetch ONLY the current session's crop advice PDF before Share is tapped
+  const { pdfFile: preparedAdvicePdf, pdfBlobUrl } = usePreparedAdvicePdf(
+    session?.subsidyPacket,
+  );
+
+  // When switching language on a Live session (or opening an older saved check in another language),
+  // fetch localized text on-demand WITHOUT requiring a new photo upload.
+  useEffect(() => {
+    if (!session || !session.isLive || !session.diagnosis) return;
+    const hasDiagTrans = Boolean(session.diagnosis.translations?.[activeLang]);
+    const hasSummaryTrans = Boolean(session.audioSummaryByLang?.[activeLang]);
+    if (hasDiagTrans && hasSummaryTrans) return;
+
+    const reqKey = `${session.id}:${activeLang}`;
+    if (localizingKeyRef.current === reqKey) return;
+    localizingKeyRef.current = reqKey;
+
+    const controller = new AbortController();
+    const topRow = session.mandiComparison?.rows[0];
+    const topMandiName = topRow?.mandiNameText ?? '';
+    const netProfit =
+      topRow && session.mandiComparison
+        ? computeNetProfit(topRow, session.mandiComparison.quantityQuintals)
+        : 0;
+
+    void localizeSessionResult({
+      crop: session.crop,
+      targetLanguage: activeLang,
+      diseaseText: session.diagnosis.diseaseText ?? '',
+      careStepsText: session.diagnosis.careStepsText ?? [],
+      kvkAdviceText: session.diagnosis.kvkAdviceText ?? '',
+      topMandiName,
+      netProfit,
+      kvkEscalation: session.diagnosis.kvkEscalationRequired,
+      signal: controller.signal,
+    }).then((localized) => {
+      if (controller.signal.aborted || !localized) return;
+      finishAnalyzingSession({
+        ...session,
+        audioSummaryByLang: {
+          ...(session.audioSummaryByLang ?? {}),
+          [activeLang]: localized.audioSummaryText,
+        },
+        diagnosis: {
+          ...session.diagnosis!,
+          translations: {
+            ...(session.diagnosis!.translations ?? {}),
+            [activeLang]: {
+              diseaseText: localized.diseaseText,
+              careStepsText: localized.careStepsText,
+              kvkAdviceText: localized.kvkAdviceText,
+            },
+          },
+        },
+      });
+    });
+
+    return () => {
+      controller.abort();
+      if (localizingKeyRef.current === reqKey) {
+        localizingKeyRef.current = null;
+      }
+    };
+  }, [session, activeLang, finishAnalyzingSession]);
 
   if (!session || !session.diagnosis || !session.mandiComparison) {
     return (
@@ -51,27 +141,64 @@ export function ResultsScreen() {
     );
   }
 
-  const summaryText =
-    session.audioSummaryText ??
-    (session.audioSummaryKey
-      ? t(session.audioSummaryKey)
-      : t('mock.audio.happySummary'));
+  // Resolve diagnosis and summary strictly in the currently selected language
+  const localizedDiag = session.diagnosis.translations?.[activeLang];
+  const displayDiagnosis: DiagnosisResult = localizedDiag
+    ? {
+        ...session.diagnosis,
+        diseaseText: localizedDiag.diseaseText,
+        careStepsText:
+          localizedDiag.careStepsText.length > 0
+            ? localizedDiag.careStepsText
+            : session.diagnosis.careStepsText,
+        kvkAdviceText:
+          localizedDiag.kvkAdviceText ?? session.diagnosis.kvkAdviceText,
+      }
+    : session.diagnosis;
 
-  // Only pass bundled scenario fallback audio in mock mode; in live mode, text-only if no Marathi voice
-  const fallbackAudioUrl = session.isLive
-    ? undefined
-    : SCENARIO_MARATHI_AUDIO_URLS[session.scenarioId];
+  const rawSummaryText =
+    session.audioSummaryByLang?.[activeLang] ??
+    (session.isLive
+      ? session.audioSummaryText ?? ''
+      : session.audioSummaryKey
+        ? t(session.audioSummaryKey)
+        : t('mock.audio.happySummary'));
+  const summaryText = stripConfidencePhrases(rawSummaryText);
+
+  // Only pass bundled Marathi fallback audio in mock mode when Marathi is selected
+  const fallbackAudioUrl =
+    !session.isLive && activeLang === 'mr'
+      ? SCENARIO_MARATHI_AUDIO_URLS[session.scenarioId]
+      : undefined;
+
+  const handleShareWhatsApp = () => {
+    setShareNotice(null);
+    const shareText = buildWhatsAppSummaryText(
+      { ...session, diagnosis: displayDiagnosis },
+      t,
+      activeLang,
+    );
+    void shareSummaryOnWhatsApp(shareText, preparedAdvicePdf).then((outcome) => {
+      if (outcome === 'opened_whatsapp' && session.subsidyPacket) {
+        setShareNotice(t('share.fallbackHint'));
+      }
+    });
+  };
 
   return (
     <div className="space-y-4">
       <AudioSummary
         summaryText={summaryText}
         audioUrl={session.audioSummaryUrl}
+        audioLanguage={session.audioSummaryLanguage ?? session.resultLanguage}
         fallbackAudioUrl={fallbackAudioUrl}
+        fallbackAudioLanguage={fallbackAudioUrl ? 'mr' : undefined}
+        onShareWhatsApp={handleShareWhatsApp}
+        shareNotice={shareNotice}
       />
 
       <TreatmentCard
-        diagnosis={session.diagnosis}
+        diagnosis={displayDiagnosis}
         photoDataUrl={session.photoDataUrl}
         onRetake={() => setActiveTab('home')}
       />
@@ -81,6 +208,8 @@ export function ResultsScreen() {
       {session.subsidyPacket && (
         <PdfPreviewCard
           packet={session.subsidyPacket}
+          downloadHref={pdfBlobUrl}
+          onShareWhatsApp={handleShareWhatsApp}
           onOpenApproval={() => setApprovalOpen(true)}
         />
       )}
@@ -166,6 +295,8 @@ export function ResultsScreen() {
         <PlusCircle className="h-5 w-5" aria-hidden="true" />
         <span>{t('results.newCheckButton')}</span>
       </button>
+
+      <FeedbackCard sessionId={session.id} crop={session.crop} />
     </div>
   );
 }

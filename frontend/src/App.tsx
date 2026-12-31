@@ -6,6 +6,7 @@ import { runLiveSessionV1 } from './lib/api';
 import { TopBar } from './components/TopBar';
 import { BottomNav } from './components/BottomNav';
 import { PwaInstallBanner } from './components/PwaInstallBanner';
+import { AuthScreen } from './features/auth/AuthScreen';
 import { WelcomeScreen } from './features/welcome/WelcomeScreen';
 import {
   HomeScreen,
@@ -21,12 +22,15 @@ import type { Language, SubsidyPacket } from './types/mandimind';
 
 export function App() {
   const { i18n } = useTranslation();
+  const authUser = useAppStore((s) => s.authUser);
   const consentAccepted = useAppStore((s) => s.consent.accepted);
   const activeTab = useAppStore((s) => s.activeTab);
   const largeText = useAppStore((s) => s.largeText);
   const useMockMode = useAppStore((s) => s.useMockMode);
   const analyzingSession = useAppStore((s) => s.analyzingSession);
   const profile = useAppStore((s) => s.profile);
+  const photoConsented = useAppStore((s) => s.consent.photo);
+  const voiceConsented = useAppStore((s) => s.consent.voice);
   const locationConsented = useAppStore((s) => s.consent.location);
 
   const [pendingApproval, setPendingApproval] = useState<SubsidyPacket | null>(
@@ -79,6 +83,8 @@ export function App() {
       audioBlob: payload.audioBlob,
       language: normalizedLang,
       profile,
+      photoConsented,
+      voiceConsented,
       locationConsented,
       signal: controller.signal,
       onTraceEvent: (evt) => appendTraceEvent(evt),
@@ -124,6 +130,10 @@ export function App() {
     cancelAnalyzingSession();
     setActiveTab('home');
   };
+
+  if (!authUser) {
+    return <AuthScreen />;
+  }
 
   if (!consentAccepted) {
     return <WelcomeScreen />;

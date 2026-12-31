@@ -7,17 +7,12 @@ import {
   WifiOff,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { useAppStore } from '../../store/useAppStore';
+import { useAppStore, isDrawnPicture } from '../../store/useAppStore';
 import { enqueueOfflineRequest } from '../../lib/offlineQueue';
 import { CropQuantityPicker } from './CropQuantityPicker';
 import { CameraCapture } from './CameraCapture';
 import { VoiceRecorder } from './VoiceRecorder';
 import { StatusPill } from '../../components/StatusPill';
-import {
-  SAMPLE_BLURRY_PHOTO_SVG,
-  SAMPLE_ONION_LEAF_SVG,
-  SAMPLE_TOMATO_LEAF_SVG,
-} from '../../mocks/sampleLeaf';
 import type { AnalysisSession } from '../../types/mandimind';
 
 export interface StartPipelinePayload {
@@ -33,6 +28,7 @@ interface HomeScreenProps {
 export function HomeScreen({ onStartPipeline }: HomeScreenProps) {
   const { t } = useTranslation();
   const profile = useAppStore((s) => s.profile);
+  const consent = useAppStore((s) => s.consent);
   const selectedCrop = useAppStore((s) => s.selectedCrop);
   const quantityQuintals = useAppStore((s) => s.quantityQuintals);
   const offlineMode = useAppStore((s) => s.offlineMode);
@@ -50,18 +46,17 @@ export function HomeScreen({ onStartPipeline }: HomeScreenProps) {
   const [photoFile, setPhotoFile] = useState<File | null>(null);
   const [voiceText, setVoiceText] = useState<string | null>(null);
   const [audioBlob, setAudioBlob] = useState<Blob | null>(null);
+  const [voiceResetKey, setVoiceResetKey] = useState(0);
+  const [validationErrorKey, setValidationErrorKey] = useState<string | null>(null);
 
   const queuedSessions = sessions.filter((s) => s.status === 'queued');
   const recentSessions = sessions.slice(0, 2);
 
-  const buildNewSession = (): AnalysisSession => {
-    const fallbackPhoto =
-      demoScenario === 'blurry_photo'
-        ? SAMPLE_BLURRY_PHOTO_SVG
-        : selectedCrop === 'onion'
-          ? SAMPLE_ONION_LEAF_SVG
-          : SAMPLE_TOMATO_LEAF_SVG;
+  const canSubmit = Boolean(photoDataUrl && consent.photo);
+  const useMockMode = useAppStore((s) => s.useMockMode);
 
+  const buildNewSession = (): AnalysisSession => {
+    const cleanedVoice = consent.voice ? voiceText?.trim() || undefined : undefined;
     return {
       id: `sess-${Date.now()}`,
       createdAt: new Date().toISOString(),
@@ -69,18 +64,50 @@ export function HomeScreen({ onStartPipeline }: HomeScreenProps) {
       quantityQuintals,
       scenarioId: demoScenario,
       status: offlineMode ? 'queued' : 'analyzing',
-      photoDataUrl: photoDataUrl ?? fallbackPhoto,
-      customVoiceText: voiceText ?? undefined,
-      voiceTranscriptKey:
-        selectedCrop === 'onion'
+      photoDataUrl: photoDataUrl ?? undefined,
+      customVoiceText: cleanedVoice,
+      // Only attach sample transcript keys in Mock mode; Live mode sends nothing when no question was given
+      voiceTranscriptKey: useMockMode
+        ? selectedCrop === 'onion'
           ? 'voice.sampleQuestionOnion'
-          : 'voice.sampleQuestion',
+          : 'voice.sampleQuestion'
+        : undefined,
       traceEvents: [],
     };
   };
 
   const handleSubmit = () => {
+    setValidationErrorKey(null);
+    if (!consent.photo) {
+      setValidationErrorKey('home.photoConsentRequired');
+      return;
+    }
+    if (!photoDataUrl) {
+      setValidationErrorKey('home.photoRequiredHint');
+      return;
+    }
+    // Never send a drawn/sample picture for a real Live check
+    if (!useAppStore.getState().useMockMode && isDrawnPicture(photoDataUrl)) {
+      setPhotoDataUrl(null);
+      setPhotoFile(null);
+      setValidationErrorKey('home.photoRequiredHint');
+      return;
+    }
+    if ((audioBlob || voiceText?.trim()) && !consent.voice) {
+      setValidationErrorKey('home.voiceConsentRequired');
+      return;
+    }
     const newSession = buildNewSession();
+    const submittedPhotoFile = photoFile;
+    const submittedAudioBlob = consent.voice ? audioBlob : null;
+
+    // Clear photo, voice and transcript for the next check so nothing leaks across checks
+    setPhotoDataUrl(null);
+    setPhotoFile(null);
+    setVoiceText(null);
+    setAudioBlob(null);
+    setVoiceResetKey((k) => k + 1);
+
     if (offlineMode) {
       queueOfflineSession(newSession);
       void enqueueOfflineRequest({
@@ -96,13 +123,13 @@ export function HomeScreen({ onStartPipeline }: HomeScreenProps) {
         district: profile.district,
         landAreaAcres: profile.landAreaAcres,
       });
-      setPhotoDataUrl(null);
-      setPhotoFile(null);
-      setVoiceText(null);
-      setAudioBlob(null);
       return;
     }
-    onStartPipeline({ session: newSession, photoFile, audioBlob });
+    onStartPipeline({
+      session: newSession,
+      photoFile: submittedPhotoFile,
+      audioBlob: submittedAudioBlob,
+    });
   };
 
   const handleFlushFirstQueued = () => {
@@ -164,15 +191,25 @@ export function HomeScreen({ onStartPipeline }: HomeScreenProps) {
         <h2 className="mb-3 text-base font-extrabold text-soil-900">
           {t('home.step2Title')}
         </h2>
-        <CameraCapture
-          crop={selectedCrop}
-          scenarioId={demoScenario}
-          photoDataUrl={photoDataUrl}
-          onPhotoChange={(url, file) => {
-            setPhotoDataUrl(url);
-            setPhotoFile(file ?? null);
-          }}
-        />
+        {!consent.photo ? (
+          <div
+            role="alert"
+            className="rounded-xl border-2 border-sun-600 bg-sun-50 p-3 text-xs font-bold text-sun-700"
+          >
+            {t('home.photoConsentRequired')}
+          </div>
+        ) : (
+          <CameraCapture
+            crop={selectedCrop}
+            scenarioId={demoScenario}
+            photoDataUrl={photoDataUrl}
+            onPhotoChange={(url, file) => {
+              setPhotoDataUrl(url);
+              setPhotoFile(file ?? null);
+              setValidationErrorKey(null);
+            }}
+          />
+        )}
       </section>
 
       {/* Step 3: Voice Question */}
@@ -180,18 +217,38 @@ export function HomeScreen({ onStartPipeline }: HomeScreenProps) {
         <h2 className="mb-3 text-base font-extrabold text-soil-900">
           {t('home.step3Title')}
         </h2>
-        <VoiceRecorder
-          recordedText={voiceText}
-          onVoiceChange={setVoiceText}
-          onAudioBlobChange={setAudioBlob}
-        />
+        {!consent.voice ? (
+          <div
+            role="alert"
+            className="rounded-xl border-2 border-sun-600 bg-sun-50 p-3 text-xs font-bold text-sun-700"
+          >
+            {t('home.voiceConsentRequired')}
+          </div>
+        ) : (
+          <VoiceRecorder
+            key={voiceResetKey}
+            recordedText={voiceText}
+            onVoiceChange={setVoiceText}
+            onAudioBlobChange={setAudioBlob}
+          />
+        )}
       </section>
+
+      {validationErrorKey && (
+        <div
+          role="alert"
+          className="rounded-xl border-2 border-red-700/50 bg-red-50 p-3 text-xs font-extrabold text-red-900"
+        >
+          {t(validationErrorKey)}
+        </div>
+      )}
 
       {/* Primary Action */}
       <button
         type="button"
         onClick={handleSubmit}
-        className="flex min-h-[60px] w-full items-center justify-center gap-2.5 rounded-2xl bg-leaf-700 px-5 py-4 text-lg font-extrabold text-white shadow-md transition-colors hover:bg-leaf-800 active:scale-[0.99]"
+        disabled={!canSubmit}
+        className="flex min-h-[60px] w-full items-center justify-center gap-2.5 rounded-2xl bg-leaf-700 px-5 py-4 text-lg font-extrabold text-white shadow-md transition-colors hover:bg-leaf-800 active:scale-[0.99] disabled:cursor-not-allowed disabled:bg-soil-200 disabled:text-soil-900/50"
       >
         <Send className="h-5 w-5" aria-hidden="true" />
         <span>

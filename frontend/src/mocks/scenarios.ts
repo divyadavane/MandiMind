@@ -6,10 +6,6 @@ import type {
   MandiComparison,
   MandiRow,
 } from '../types/mandimind';
-import {
-  SAMPLE_ONION_LEAF_SVG,
-  SAMPLE_TOMATO_LEAF_SVG,
-} from './sampleLeaf';
 
 export const SCENARIO_MARATHI_AUDIO_URLS: Record<DemoScenarioId, string> = {
   happy_path: '/audio/marathi-happy-path.mp3',
@@ -187,7 +183,6 @@ export const INITIAL_HISTORY_SESSIONS: AnalysisSession[] = [
     quantityQuintals: 10,
     scenarioId: 'happy_path',
     status: 'completed',
-    photoDataUrl: SAMPLE_TOMATO_LEAF_SVG,
     voiceTranscriptKey: 'voice.sampleQuestion',
     traceEvents: [],
     diagnosis: buildDiagnosis('happy_path', 'tomato'),
@@ -201,7 +196,6 @@ export const INITIAL_HISTORY_SESSIONS: AnalysisSession[] = [
     quantityQuintals: 15,
     scenarioId: 'low_confidence',
     status: 'completed',
-    photoDataUrl: SAMPLE_ONION_LEAF_SVG,
     voiceTranscriptKey: 'voice.sampleQuestionOnion',
     traceEvents: [],
     diagnosis: buildDiagnosis('low_confidence', 'onion'),

@@ -41,39 +41,107 @@ class ImageQualityResult:
     tip_mr: Optional[str] = None
 
 
-def check_image_quality(image_bytes: bytes, force_blurry: bool = False) -> ImageQualityResult:
+_IMAGE_QUALITY_COPY: Dict[str, Dict[str, Tuple[str, str]]] = {
+    "mr": {
+        "blurry": (
+            "फोटो अस्पष्ट आहे — पानावरील लक्षणे स्पष्ट दिसत नाहीत.",
+            "कृपया दिवसाच्या उजेडात कॅमेरा स्थिर ठेवून जवळून स्पष्ट फोटो काढा.",
+        ),
+        "unreadable": (
+            "फोटो वाचता आला नाही.",
+            "कृपया पानाचा नवीन स्पष्ट फोटो काढा.",
+        ),
+        "too_small": (
+            "फोटो खूप लहान आहे.",
+            "कृपया पानाच्या जवळ जाऊन स्पष्ट फोटो काढा.",
+        ),
+        "too_dark": (
+            "फोटो खूप अंधारात काढलेला आहे.",
+            "कृपया सूर्यप्रकाशात पानाचा फोटो काढा.",
+        ),
+    },
+    "hi": {
+        "blurry": (
+            "फोटो धुंधली है — पत्ती के लक्षण साफ़ नहीं दिख रहे।",
+            "कृपया दिन की रोशनी में कैमरा स्थिर रखकर पास से साफ़ फोटो लें।",
+        ),
+        "unreadable": (
+            "फोटो पढ़ी नहीं जा सकी।",
+            "कृपया पत्ती की नई साफ़ फोटो लें।",
+        ),
+        "too_small": (
+            "फोटो बहुत छोटी है।",
+            "कृपया पत्ती के पास जाकर साफ़ फोटो लें।",
+        ),
+        "too_dark": (
+            "फोटो बहुत अंधेरे में ली गई है।",
+            "कृपया धूप में पत्ती की साफ़ फोटो लें।",
+        ),
+    },
+    "en": {
+        "blurry": (
+            "The photo is blurry — leaf symptoms cannot be read reliably.",
+            "Hold the camera steady in daylight and take a close-up photo.",
+        ),
+        "unreadable": (
+            "The photo could not be read.",
+            "Please take a clear new photo of the leaf.",
+        ),
+        "too_small": (
+            "The photo resolution is too small.",
+            "Move closer to the leaf and take a clear photo.",
+        ),
+        "too_dark": (
+            "The photo is too dark.",
+            "Please take the leaf photo in bright daylight.",
+        ),
+    },
+}
+
+
+def check_image_quality(
+    image_bytes: bytes,
+    force_blurry: bool = False,
+    language: str = "mr",
+) -> ImageQualityResult:
     """Check leaf image sharpness and brightness using Pillow edge-variance."""
+    lang = language if language in _IMAGE_QUALITY_COPY else "mr"
+    msgs = _IMAGE_QUALITY_COPY[lang]
+
     if force_blurry:
+        reason, tip = msgs["blurry"]
         return ImageQualityResult(
             ok=False,
             status="blurry",
             sharpness_score=8.5,
             mean_brightness=120.0,
-            reason_mr="फोटो थोडा अस्पष्ट किंवा हललेला आहे.",
-            tip_mr="कृपया दिवसाच्या उजेडात पानाचा जवळून आणि स्पष्ट फोटो काढा.",
+            reason_mr=reason,
+            tip_mr=tip,
         )
 
     try:
         img = Image.open(io.BytesIO(image_bytes)).convert("L")
     except Exception:
+        reason, tip = msgs["unreadable"]
         return ImageQualityResult(
             ok=False,
             status="blurry",
             sharpness_score=0.0,
             mean_brightness=0.0,
-            reason_mr="फोटो वाचता आला नाही.",
-            tip_mr="कृपया पानाचा नवीन स्पष्ट फोटो काढा.",
+            reason_mr=reason,
+            tip_mr=tip,
         )
 
     w, h = img.size
     if w < 120 or h < 120:
+        reason, tip = msgs["too_small"]
         return ImageQualityResult(
             ok=False,
             status="too_small",
             sharpness_score=0.0,
             mean_brightness=0.0,
-            reason_mr="फोटो खूप लहान आहे.",
-            tip_mr="कृपया पानाच्या जवळ जाऊन स्पष्ट फोटो काढा.",
+            reason_mr=reason,
+            tip_mr=tip,
         )
 
     # Edge-filter variance on interior pixels (excluding 2px border artifact)
@@ -84,22 +152,24 @@ def check_image_quality(image_bytes: bytes, force_blurry: bool = False) -> Image
 
     # Threshold calibrated so flat/blurred images fail while normal leaf photos pass
     if sharpness < 18.0:
+        reason, tip = msgs["blurry"]
         return ImageQualityResult(
             ok=False,
             status="blurry",
             sharpness_score=round(sharpness, 2),
             mean_brightness=round(brightness, 2),
-            reason_mr="फोटो अस्पष्ट आहे — पानावरील डाग स्पष्ट दिसत नाहीत.",
-            tip_mr="कृपया दिवसाच्या उजेडात कॅमेरा स्थिर ठेवून जवळून फोटो काढा.",
+            reason_mr=reason,
+            tip_mr=tip,
         )
     if brightness < 30.0:
+        reason, tip = msgs["too_dark"]
         return ImageQualityResult(
             ok=False,
             status="too_dark",
             sharpness_score=round(sharpness, 2),
             mean_brightness=round(brightness, 2),
-            reason_mr="फोटो खूप अंधारात काढलेला आहे.",
-            tip_mr="कृपया सूर्यप्रकाशात पानाचा फोटो काढा.",
+            reason_mr=reason,
+            tip_mr=tip,
         )
 
     return ImageQualityResult(
@@ -349,7 +419,69 @@ async def transcribe_marathi_audio(
     if fallback_text and fallback_text.strip():
         return fallback_text.strip(), "typed_input"
 
-    return "माझ्या टोमॅटोच्या पानांवर तपकिरी डाग दिसत आहेत, काय करू आणि कुठे विकू?", "default_marathi_prompt"
+    # Never invent a default crop question when the farmer did not record or type one
+    return "", "no_voice_input"
+
+
+def build_summary_script(
+    crop: str,
+    disease_text: str,
+    confidence: int,
+    top_mandi_name: str,
+    net_profit: float,
+    kvk_escalation: bool,
+    language: str = "mr",
+) -> str:
+    """Build a ~60-word farmer-friendly spoken summary in Marathi, Hindi, or English.
+
+    Never includes numeric confidence percentages in farmer-facing text or audio.
+    """
+    _ = confidence  # Kept in signature for compatibility; never spoken to farmers
+    lang = (language or "mr")[:2].lower()
+
+    if lang == "hi":
+        crop_hi = "टमाटर" if crop == "tomato" else "प्याज"
+        if kvk_escalation:
+            return (
+                f"आपके {crop_hi} की पत्ती की जांच पूरी हो गई है। "
+                f"लक्षणों की पक्की पुष्टि के लिए कोई दवा या मात्रा नहीं बताई गई है। "
+                f"कृपया नज़दीकी कृषि विज्ञान केंद्र (KVK) से संपर्क करें। "
+                f"नमूना मंडी भाव के अनुसार {top_mandi_name} में लगभग {int(net_profit):,} रुपये शुद्ध मुनाफा दिख रहा है।"
+            )
+        return (
+            f"आपके {crop_hi} की पत्ती पर {disease_text} के संभावित लक्षण दिख रहे हैं। "
+            f"प्राथमिक देखभाल के लिए खराब पत्तियाँ हटा दें और जड़ के पास सिंचाई करें। "
+            f"सही उपचार के लिए KVK से सलाह लें। नमूना भाव के अनुसार {top_mandi_name} में लगभग {int(net_profit):,} रुपये शुद्ध मुनाफा हो सकता है।"
+        )
+
+    if lang == "en":
+        crop_en = "tomato" if crop == "tomato" else "onion"
+        if kvk_escalation:
+            return (
+                f"Your {crop_en} leaf check is complete. "
+                f"Because symptoms need expert confirmation, no treatment dose is suggested. "
+                f"Please consult your nearest Krishi Vigyan Kendra (KVK). "
+                f"Sample mandi rates show an estimated net profit of {int(net_profit):,} rupees at {top_mandi_name}."
+            )
+        return (
+            f"Your {crop_en} leaf shows possible signs of {disease_text}. "
+            f"As safe first-step care, remove heavily spotted lower leaves and water at the root zone. "
+            f"Consult KVK for verified inputs. Sample mandi estimates show about {int(net_profit):,} rupees net profit at {top_mandi_name}."
+        )
+
+    crop_mr = "टोमॅटो" if crop == "tomato" else "कांदा"
+    if kvk_escalation:
+        return (
+            f"तुमच्या {crop_mr} पानांची तपासणी पूर्ण झाली आहे. "
+            f"लक्षणांची खात्री तज्ज्ञांकडून करून घेणे आवश्यक असल्याने कोणतीही औषध मात्रा सुचवलेली नाही. "
+            f"कृपया जवळच्या कृषी विज्ञान केंद्राशी (KVK) संपर्क साधा. "
+            f"नमुना मंडी भावानुसार {top_mandi_name} बाजारपेठेत अंदाजे {int(net_profit):,} रुपये निव्वळ नफा दिसत आहे."
+        )
+    return (
+        f"तुमच्या {crop_mr} पिकावर {disease_text} ची संभाव्य लक्षणे दिसत आहेत. "
+        f"सुरक्षित प्राथमिक काळजी म्हणून खराब पाने काढून टाका आणि हवा खेळती ठेवा. "
+        f"योग्य उपचारासाठी KVK चा सल्ला घ्या. नमुना भावानुसार {top_mandi_name} मंडीमध्ये अंदाजे {int(net_profit):,} रुपये निव्वळ नफा मिळू शकतो."
+    )
 
 
 def build_marathi_summary_script(
@@ -359,22 +491,16 @@ def build_marathi_summary_script(
     top_mandi_name: str,
     net_profit: float,
     kvk_escalation: bool,
+    language: str = "mr",
 ) -> str:
-    """Build a ~60-word farmer-friendly Marathi summary script."""
-    crop_mr = "टोमॅटो" if crop == "tomato" else "कांदा"
-    if kvk_escalation:
-        return (
-            f"तुमच्या {crop_mr} पानांची तपासणी पूर्ण झाली आहे. "
-            f"निदान विश्वासार्हता {confidence} टक्के असल्यामुळे कोणतीही औषध मात्रा सुचवलेली नाही. "
-            f"कृपया जवळच्या कृषी विज्ञान केंद्राशी संपर्क साधा. "
-            f"तसेच {top_mandi_name} बाजारपेठेत विक्री केल्यास अंदाजे {int(net_profit):,} रुपये निव्वळ नफा मिळू शकतो. "
-            f"आवश्यक असल्यास पीक नुकसान अर्ज तपासून मंजूर करा."
-        )
-    return (
-        f"तुमच्या {crop_mr} पिकावर {disease_text} ची लक्षणे दिसत आहेत आणि विश्वासार्हता {confidence} टक्के आहे. "
-        f"सध्या सुरक्षित प्रतिबंधात्मक उपाय म्हणून खराब पाने काढून टाका आणि हवा खेळती ठेवा. "
-        f"विक्रीसाठी {top_mandi_name} ही सर्वात फायदेशीर मंडी असून अंदाजे {int(net_profit):,} रुपये निव्वळ नफा मिळू शकतो. "
-        f"हवामानानुसार फवारणीची योग्य वेळ तपासा."
+    return build_summary_script(
+        crop=crop,
+        disease_text=disease_text,
+        confidence=confidence,
+        top_mandi_name=top_mandi_name,
+        net_profit=net_profit,
+        kvk_escalation=kvk_escalation,
+        language=language,
     )
 
 

@@ -55,6 +55,14 @@ export interface IcarCitation {
   section: string;
   source_url: string;
   snippet: string;
+  /** True only when the backend retrieved text from a real ICAR/KVK document. */
+  verified_document?: boolean;
+}
+
+export interface LocalizedDiagnosisText {
+  diseaseText: string;
+  careStepsText: string[];
+  kvkAdviceText?: string;
 }
 
 export interface DiagnosisResult {
@@ -74,12 +82,14 @@ export interface DiagnosisResult {
   isHealthy?: boolean;
   dosageWithheld?: boolean;
   citations?: IcarCitation[];
+  translations?: Partial<Record<Language, LocalizedDiagnosisText>>;
   sprayWindow?: {
     status: 'avoid' | 'caution' | 'favorable';
     headlineKey?: string;
     detailKey?: string;
     headlineText?: string;
     detailText?: string;
+    isSampleData?: boolean;
   };
 }
 
@@ -100,6 +110,7 @@ export interface MandiRow {
 
 export interface SubsidyPacket {
   approvalId: string;
+  documentType?: 'crop_advice' | 'weather_damage';
   schemeName: string;
   pdfUrl: string;
   pdfSha256: string;
@@ -117,6 +128,22 @@ export interface MandiComparison {
   asOfTimestamp: string;
 }
 
+export interface DamageWeatherSnapshot {
+  available: boolean;
+  reason?: string | null;
+  message?: string | null;
+  source?: string | null;
+  attribution?: string | null;
+  fetchedAt: string;
+  locationPrecision: 'gps' | 'approximate' | 'unavailable';
+  locationLabel?: string | null;
+  observedAt?: string | null;
+  rainfallMm?: number | null;
+  windKmh?: number | null;
+  windGustKmh?: number | null;
+  conditionText?: string | null;
+}
+
 export interface DamageReport {
   id: string;
   weatherEvent: WeatherDamageType;
@@ -127,8 +154,10 @@ export interface DamageReport {
   landAreaAcres: number;
   policyInsured: boolean;
   incidentDate: string;
+  incidentDateTime?: string;
   photoDataUrl?: string;
   voiceNoteSummary?: string;
+  weatherSnapshot?: DamageWeatherSnapshot;
   status: 'draft' | 'saved_for_farmer';
   preparedAt: string;
   referenceHash: string;
@@ -149,6 +178,29 @@ export interface FarmerProfile {
   landAreaAcres: number;
 }
 
+export interface AuthUser {
+  uid: string;
+  name: string;
+  email?: string;
+  phone?: string;
+  photoUrl?: string;
+  provider: 'google' | 'phone' | 'demo_google';
+}
+
+export type FeedbackReason =
+  | 'wrong_disease'
+  | 'wrong_price'
+  | 'hard_to_understand'
+  | 'other';
+
+export interface SessionFeedbackRecord {
+  sessionId: string;
+  crop: CropType;
+  helpful: boolean;
+  reason?: FeedbackReason;
+  savedAt: string;
+}
+
 export interface AnalysisSession {
   id: string;
   createdAt: string;
@@ -162,6 +214,7 @@ export interface AnalysisSession {
   voiceTranscriptKey?: string;
   customVoiceText?: string;
   traceEvents: TraceEvent[];
+  retakeKind?: 'blurry' | 'wrong_crop' | 'not_a_leaf' | 'unsure';
   retakeReasonKey?: string;
   retakeReasonText?: string;
   retakeTipKey?: string;
@@ -171,6 +224,9 @@ export interface AnalysisSession {
   mandiComparison?: MandiComparison;
   audioSummaryKey?: string;
   audioSummaryText?: string;
+  audioSummaryByLang?: Partial<Record<Language, string>>;
   audioSummaryUrl?: string;
+  audioSummaryLanguage?: Language;
+  resultLanguage?: Language;
   subsidyPacket?: SubsidyPacket;
 }

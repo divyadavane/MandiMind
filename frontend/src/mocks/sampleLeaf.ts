@@ -38,17 +38,3 @@ export const SAMPLE_BLURRY_PHOTO_SVG =
     <circle cx="215" cy="134" r="30" fill="#2E5727"/>
   </g>
 </svg>`);
-
-export const SAMPLE_WEATHER_DAMAGE_SVG =
-  'data:image/svg+xml;utf8,' +
-  encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 220">
-  <rect width="320" height="220" fill="#CFD8DC"/>
-  <rect y="128" width="320" height="92" fill="#6D5847"/>
-  <path d="M40 164 Q90 120 142 162 M154 176 Q210 132 276 168" stroke="#33691E" stroke-width="8" fill="none" stroke-linecap="round"/>
-  <circle cx="72" cy="54" r="8" fill="#FFFFFF"/>
-  <circle cx="136" cy="78" r="9" fill="#FFFFFF"/>
-  <circle cx="204" cy="48" r="8" fill="#FFFFFF"/>
-  <circle cx="258" cy="84" r="7" fill="#FFFFFF"/>
-  <circle cx="102" cy="154" r="6" fill="#ECEFF1"/>
-  <circle cx="192" cy="162" r="7" fill="#ECEFF1"/>
-</svg>`);

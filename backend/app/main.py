@@ -3,7 +3,11 @@
 from __future__ import annotations
 
 import asyncio
+import hmac
 import json
+import logging
+import os
+from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, Optional
@@ -21,13 +25,29 @@ from app.models.contracts import (
     ApprovalActionRequest,
     ApprovalActionResponse,
     CropType,
+    DamageWeatherHistoryRequest,
+    DamageWeatherHistoryResponse,
+    FarmWatchDeleteResponse,
+    FarmWatchInboxMessage,
+    FarmWatchRunLog,
+    FarmWatchSettings,
+    FarmWatchSettingsRequest,
+    FarmWatchStateResponse,
+    FeedbackCreateRequest,
+    FeedbackDeleteResponse,
+    FeedbackResponse,
     Language,
+    ProgressCompareRequest,
+    ProgressCompareResponse,
+    ResultLocalizeRequest,
+    ResultLocalizeResponse,
     SessionCreateRequest,
     SessionCreateResponse,
     UploadSignRequest,
     UploadSignResponse,
     utc_now_iso,
 )
+from app.services.weather_history import fetch_damage_weather_history
 from app.security.auth import AuthenticatedUser, verify_request_auth
 from app.services.guardrails import after_model_callback, check_prompt_injection
 from app.services.media import (
@@ -39,14 +59,59 @@ from app.services.media import (
     transcribe_marathi_audio,
 )
 from app.services.session_store import SessionStore, get_session_store
+from app.services.farm_watch_store import FarmWatchStore, get_farm_watch_store
 
 settings = get_settings()
+_main_logger = logging.getLogger(__name__)
+
+
+def should_start_local_farm_watch_scheduler(cfg: Optional[Settings] = None) -> bool:
+    """Use Cloud Scheduler on Cloud Run (K_SERVICE set) and the in-process timer ONLY locally."""
+    active_cfg = cfg or get_settings()
+    if os.getenv("K_SERVICE"):
+        return False
+    if os.getenv("PYTEST_CURRENT_TEST"):
+        return False
+    return active_cfg.farm_watch_interval_seconds > 0
+
+
+async def _local_farm_watch_loop(interval_seconds: int) -> None:
+    from app.agents.farm_watch import run_farm_watch_for_all_opted_in
+
+    while True:
+        try:
+            await asyncio.sleep(interval_seconds)
+            await run_farm_watch_for_all_opted_in(triggered_by="scheduled")
+        except asyncio.CancelledError:
+            break
+        except Exception as exc:
+            _main_logger.warning("Local Farm Watch timer error: %s", type(exc).__name__)
+
+
+@asynccontextmanager
+async def _app_lifespan(_app: FastAPI):
+    scheduler_task: Optional[asyncio.Task] = None
+    if should_start_local_farm_watch_scheduler(settings):
+        scheduler_task = asyncio.create_task(
+            _local_farm_watch_loop(settings.farm_watch_interval_seconds)
+        )
+    try:
+        yield
+    finally:
+        if scheduler_task:
+            scheduler_task.cancel()
+            try:
+                await scheduler_task
+            except asyncio.CancelledError:
+                pass
+
 
 app = FastAPI(
     title=settings.app_name,
     version="2.0.0",
     docs_url="/docs",
     redoc_url="/redoc",
+    lifespan=_app_lifespan,
 )
 
 app.add_middleware(
@@ -62,7 +127,12 @@ app.add_middleware(
 async def add_security_headers(request: Request, call_next):
     response = await call_next(request)
     response.headers["X-Content-Type-Options"] = "nosniff"
-    response.headers["X-Frame-Options"] = "SAMEORIGIN"
+    # Allow inline PDF iframe preview from configured frontend origins (fixes blank PDF preview)
+    if request.url.path.startswith("/v1/media/pdf/"):
+        origins = " ".join(settings.cors_origins)
+        response.headers["Content-Security-Policy"] = f"frame-ancestors 'self' {origins}"
+    else:
+        response.headers["X-Frame-Options"] = "SAMEORIGIN"
     response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
     return response
 
@@ -143,6 +213,16 @@ async def sign_upload(
     _user: AuthenticatedUser = Depends(verify_request_auth),
     cfg: Settings = Depends(get_settings),
 ) -> UploadSignResponse:
+    if body.kind == "photo" and not body.photo_consented:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Photo consent is required before uploading a photo.",
+        )
+    if body.kind == "audio" and not body.voice_consented:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Voice consent is required before uploading a voice recording.",
+        )
     object_key, upload_url, gcs_uri, headers, expires_at = sign_upload_url(
         kind=body.kind,
         content_type=body.content_type,
@@ -176,7 +256,12 @@ async def get_local_pdf(filename: str, cfg: Settings = Depends(get_settings)):
     target = Path(cfg.local_data_dir) / "pdfs" / filename
     if not target.exists():
         raise HTTPException(status_code=404, detail="PDF not found")
-    return FileResponse(path=target, media_type="application/pdf", filename=filename)
+    # Serve inline (without attachment filename) so browser <iframe> renders the PDF cleanly
+    return FileResponse(
+        path=target,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'inline; filename="{filename}"'},
+    )
 
 
 @app.get("/v1/media/tts/{filename}")
@@ -194,6 +279,26 @@ async def create_session(
     store: SessionStore = Depends(get_session_store),
     cfg: Settings = Depends(get_settings),
 ) -> SessionCreateResponse:
+    has_photo = bool(body.photo_object_key or body.photo_base64 or body.simulate_blurry_photo)
+    has_voice = bool(body.audio_object_key or (body.voice_text and body.voice_text.strip()))
+
+    if has_photo and not body.photo_consented:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Photo consent is required to analyze a leaf photo.",
+        )
+    if has_voice and not body.voice_consented:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Voice consent is required to submit a voice question.",
+        )
+    # Require a leaf photo unless this is a prompt-injection guardrail check
+    if not has_photo and check_prompt_injection(body.voice_text).allowed:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="A leaf photo is required before starting a check.",
+        )
+
     session_id = f"sess-{uuid4().hex[:12]}"
     rec = store.create_session(
         session_id=session_id,
@@ -341,6 +446,355 @@ async def decide_approval(
     }
     store.idempotency_cache[cache_key] = resp_payload
     return ApprovalActionResponse(**resp_payload)
+
+
+@app.post("/v1/feedback", response_model=FeedbackResponse)
+async def create_feedback(
+    body: FeedbackCreateRequest,
+    user: AuthenticatedUser = Depends(verify_request_auth),
+    store: SessionStore = Depends(get_session_store),
+) -> FeedbackResponse:
+    """Store non-PII 'Was this helpful?' feedback scoped to the authenticated user."""
+    if not body.helpful and body.reason is None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Please select a reason when marking a result as not helpful.",
+        )
+    try:
+        record, storage = store.save_feedback(
+            uid=user.uid,
+            session_id=body.session_id,
+            crop=body.crop,
+            helpful=body.helpful,
+            reason=body.reason,
+            comment=body.comment,
+        )
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=f"Could not save feedback right now: {exc}",
+        ) from exc
+
+    return FeedbackResponse(
+        feedback_id=str(record["feedback_id"]),
+        session_id=str(record["session_id"]),
+        crop=body.crop,
+        helpful=body.helpful,
+        reason=body.reason,
+        saved_at=str(record["saved_at"]),
+        storage=storage,  # type: ignore[arg-type]
+    )
+
+
+@app.delete("/v1/feedback/me", response_model=FeedbackDeleteResponse)
+async def delete_own_feedback(
+    user: AuthenticatedUser = Depends(verify_request_auth),
+    store: SessionStore = Depends(get_session_store),
+    cfg: Settings = Depends(get_settings),
+) -> FeedbackDeleteResponse:
+    """Allow an authenticated user to delete ONLY their own feedback records."""
+    if (cfg.auth_required or store._is_cloud_run()) and user.is_anonymous_demo:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Verified sign-in is required to delete your feedback.",
+        )
+    try:
+        deleted_count, storage = store.delete_user_feedback(user.uid)
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=f"Could not delete feedback right now: {exc}",
+        ) from exc
+    return FeedbackDeleteResponse(
+        deleted_count=deleted_count,
+        storage=storage,  # type: ignore[arg-type]
+    )
+
+
+@app.post("/v1/weather/damage-history", response_model=DamageWeatherHistoryResponse)
+async def damage_weather_history(
+    body: DamageWeatherHistoryRequest,
+    _user: AuthenticatedUser = Depends(verify_request_auth),
+    cfg: Settings = Depends(get_settings),
+) -> DamageWeatherHistoryResponse:
+    """Fetch real Google Weather hourly history (<= 24h) as supporting info for weather damage reports."""
+    result = await fetch_damage_weather_history(
+        incident_datetime=body.incident_datetime,
+        location_consented=body.location_consented,
+        lat=body.lat,
+        lon=body.lon,
+        village=body.village,
+        district=body.district,
+        settings=cfg,
+    )
+    return DamageWeatherHistoryResponse(**result)
+
+
+@app.post("/v1/results/localize", response_model=ResultLocalizeResponse)
+async def localize_result(
+    body: ResultLocalizeRequest,
+    cfg: Settings = Depends(get_settings),
+) -> ResultLocalizeResponse:
+    """Translate an existing diagnosis & care steps into mr/hi/en without re-uploading a photo.
+
+    Preserves the exact diagnosis and numbers; never invents pesticides or confidence percentages.
+    """
+    lang_name = "Hindi" if body.target_language == "hi" else ("English" if body.target_language == "en" else "Marathi")
+    disease_out = body.disease_text
+    steps_out = list(body.care_steps_text)
+    kvk_out = body.kvk_advice_text
+
+    if cfg.effective_gemini_key:
+        try:
+            import json as _json
+            from google import genai
+            from google.genai import types
+
+            client = genai.Client(api_key=cfg.effective_gemini_key)
+            prompt = (
+                f"Translate the following agricultural diagnosis and non-chemical care steps into natural {lang_name} ({body.target_language}). "
+                "Keep the exact same diagnosis meaning and numbers. Do not add any pesticide names, doses, or confidence percentages. "
+                "Return strict JSON with keys: disease_text (string), care_steps_text (list of strings), kvk_advice_text (string).\n"
+                f"Input JSON: {_json.dumps({'disease_text': body.disease_text, 'care_steps_text': body.care_steps_text, 'kvk_advice_text': body.kvk_advice_text}, ensure_ascii=False)}"
+            )
+            resp = await asyncio.wait_for(
+                asyncio.to_thread(
+                    client.models.generate_content,
+                    model=cfg.gemini_model,
+                    contents=[prompt],
+                    config=types.GenerateContentConfig(response_mime_type="application/json"),
+                ),
+                timeout=min(cfg.gemini_timeout_seconds, 15.0),
+            )
+            parsed = _json.loads(resp.text or "{}")
+            if isinstance(parsed, dict) and parsed.get("disease_text"):
+                disease_out = str(parsed["disease_text"])
+                if isinstance(parsed.get("care_steps_text"), list) and parsed["care_steps_text"]:
+                    steps_out = [str(s) for s in parsed["care_steps_text"] if s]
+                if parsed.get("kvk_advice_text") is not None:
+                    kvk_out = str(parsed.get("kvk_advice_text") or "")
+        except Exception as exc:
+            logger.warning("On-demand result localization failed: %s", type(exc).__name__)
+
+    summary_out = build_marathi_summary_script(
+        crop=body.crop,
+        disease_text=disease_out,
+        confidence=0,
+        top_mandi_name=body.top_mandi_name or "Nashik",
+        net_profit=body.net_profit,
+        kvk_escalation=body.kvk_escalation,
+        language=body.target_language,
+    )
+    return ResultLocalizeResponse(
+        language=body.target_language,
+        disease_text=disease_out,
+        care_steps_text=steps_out,
+        kvk_advice_text=kvk_out,
+        audio_summary_text=summary_out,
+    )
+
+
+@app.post("/v1/progress/compare", response_model=ProgressCompareResponse)
+async def compare_progress_endpoint(
+    body: ProgressCompareRequest,
+    _user: AuthenticatedUser = Depends(verify_request_auth),
+    cfg: Settings = Depends(get_settings),
+) -> ProgressCompareResponse:
+    """Compare an earlier leaf photo with a newer photo of the same crop."""
+    from app.agents.progress import (
+        ProgressAiUnavailableError,
+        ProgressValidationError,
+        compare_crop_progress,
+    )
+
+    if not body.photo_consented:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Photo consent is required to compare leaf photos.",
+        )
+
+    try:
+        return await compare_crop_progress(
+            crop=body.crop,
+            language=body.language,
+            old_photo_base64=body.old_photo_base64,
+            new_photo_base64=body.new_photo_base64,
+            old_date=body.old_date,
+            new_date=body.new_date,
+            previous_disease=body.previous_disease,
+            settings=cfg,
+        )
+    except ProgressValidationError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    except ProgressAiUnavailableError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
+
+
+def _require_verified_farm_watch_user(
+    user: AuthenticatedUser,
+    cfg: Settings,
+    fw_store: FarmWatchStore,
+) -> str:
+    """Always take user ID ONLY from verified sign-in, never from the request."""
+    if (cfg.auth_required or fw_store._is_cloud_run()) and user.is_anonymous_demo:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Verified farmer sign-in is required for Farm Watch.",
+        )
+    return user.uid
+
+
+def _build_farm_watch_state(uid: str, fw_store: FarmWatchStore) -> FarmWatchStateResponse:
+    from app.agents.farm_watch import RAIN_WARNING_RULE_TEXT
+
+    doc = fw_store.get_user_doc(uid)
+    return FarmWatchStateResponse(
+        settings=FarmWatchSettings(**(doc.get("settings") or {})),
+        inbox=[FarmWatchInboxMessage(**m) for m in doc.get("inbox", [])],
+        run_logs=[FarmWatchRunLog(**r) for r in doc.get("run_logs", [])],
+        has_demo_followup=len(doc.get("demo_followups", [])) > 0,
+        rain_warning_rule=RAIN_WARNING_RULE_TEXT,
+        scheduler_mode="cloud_scheduler" if fw_store._is_cloud_run() else "local_timer",
+    )
+
+
+@app.get("/v1/farm-watch/state", response_model=FarmWatchStateResponse)
+async def get_farm_watch_state(
+    user: AuthenticatedUser = Depends(verify_request_auth),
+    fw_store: FarmWatchStore = Depends(get_farm_watch_store),
+    cfg: Settings = Depends(get_settings),
+) -> FarmWatchStateResponse:
+    uid = _require_verified_farm_watch_user(user, cfg, fw_store)
+    try:
+        return _build_farm_watch_state(uid, fw_store)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@app.put("/v1/farm-watch/settings", response_model=FarmWatchStateResponse)
+async def update_farm_watch_settings(
+    body: FarmWatchSettingsRequest,
+    user: AuthenticatedUser = Depends(verify_request_auth),
+    fw_store: FarmWatchStore = Depends(get_farm_watch_store),
+    cfg: Settings = Depends(get_settings),
+) -> FarmWatchStateResponse:
+    uid = _require_verified_farm_watch_user(user, cfg, fw_store)
+    try:
+        existing_doc = fw_store.get_user_doc(uid)
+        existing_settings = FarmWatchSettings(**(existing_doc.get("settings") or {}))
+        new_settings = FarmWatchSettings(
+            enabled=body.enabled,
+            language=body.language,
+            crop=body.crop,
+            village=body.village.strip(),
+            district=body.district.strip(),
+            location_consented=body.location_consented,
+            lat=body.lat if body.location_consented else None,
+            lon=body.lon if body.location_consented else None,
+            price_alerts=body.price_alerts if body.price_alerts is not None else existing_settings.price_alerts,
+        )
+        fw_store.save_settings(uid, new_settings)
+        return _build_farm_watch_state(uid, fw_store)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@app.post("/v1/farm-watch/run-now", response_model=FarmWatchStateResponse)
+async def run_farm_watch_now(
+    user: AuthenticatedUser = Depends(verify_request_auth),
+    fw_store: FarmWatchStore = Depends(get_farm_watch_store),
+    cfg: Settings = Depends(get_settings),
+) -> FarmWatchStateResponse:
+    from app.agents.farm_watch import run_farm_watch_for_user
+
+    uid = _require_verified_farm_watch_user(user, cfg, fw_store)
+    try:
+        doc = fw_store.get_user_doc(uid)
+        cur_settings = FarmWatchSettings(**(doc.get("settings") or {}))
+        if not cur_settings.enabled:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Please turn on Farm Watch first before running a check.",
+            )
+        await run_farm_watch_for_user(uid, triggered_by="manual", store=fw_store, settings=cfg)
+        return _build_farm_watch_state(uid, fw_store)
+    except HTTPException:
+        raise
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@app.post("/v1/farm-watch/demo-followup", response_model=FarmWatchStateResponse)
+async def add_farm_watch_demo_followup(
+    user: AuthenticatedUser = Depends(verify_request_auth),
+    fw_store: FarmWatchStore = Depends(get_farm_watch_store),
+    cfg: Settings = Depends(get_settings),
+) -> FarmWatchStateResponse:
+    uid = _require_verified_farm_watch_user(user, cfg, fw_store)
+    try:
+        doc = fw_store.get_user_doc(uid)
+        cur_settings = FarmWatchSettings(**(doc.get("settings") or {}))
+        fw_store.add_demo_followup(uid, cur_settings.crop)
+        return _build_farm_watch_state(uid, fw_store)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@app.delete("/v1/farm-watch/demo-followup", response_model=FarmWatchStateResponse)
+async def delete_farm_watch_demo_followup(
+    user: AuthenticatedUser = Depends(verify_request_auth),
+    fw_store: FarmWatchStore = Depends(get_farm_watch_store),
+    cfg: Settings = Depends(get_settings),
+) -> FarmWatchStateResponse:
+    uid = _require_verified_farm_watch_user(user, cfg, fw_store)
+    try:
+        fw_store.delete_demo_data(uid)
+        return _build_farm_watch_state(uid, fw_store)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@app.delete("/v1/farm-watch/data", response_model=FarmWatchDeleteResponse)
+async def delete_farm_watch_data(
+    user: AuthenticatedUser = Depends(verify_request_auth),
+    fw_store: FarmWatchStore = Depends(get_farm_watch_store),
+    cfg: Settings = Depends(get_settings),
+) -> FarmWatchDeleteResponse:
+    uid = _require_verified_farm_watch_user(user, cfg, fw_store)
+    try:
+        storage = fw_store.delete_all_user_data(uid)
+        return FarmWatchDeleteResponse(deleted=True, storage=storage)  # type: ignore[arg-type]
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@app.post("/v1/farm-watch/cron")
+async def trigger_farm_watch_cron(
+    x_farm_watch_cron_secret: Optional[str] = Header(default=None, alias="X-Farm-Watch-Cron-Secret"),
+    x_cloudscheduler: Optional[str] = Header(default=None, alias="X-CloudScheduler"),
+    fw_store: FarmWatchStore = Depends(get_farm_watch_store),
+    cfg: Settings = Depends(get_settings),
+) -> Dict[str, Any]:
+    """Protected Cloud Scheduler trigger. Rejects any caller without the configured secret (and X-CloudScheduler on Cloud Run)."""
+    from app.agents.farm_watch import run_farm_watch_for_all_opted_in
+
+    expected = (cfg.farm_watch_cron_secret or "").strip()
+    if not expected:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="FARM_WATCH_CRON_SECRET is not configured on the backend.",
+        )
+    if not x_farm_watch_cron_secret or not hmac.compare_digest(x_farm_watch_cron_secret, expected):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Unauthorized cron caller.",
+        )
+    if fw_store._is_cloud_run() and (x_cloudscheduler or "").lower() != "true":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Cloud Scheduler header required on Cloud Run.",
+        )
+    return await run_farm_watch_for_all_opted_in(triggered_by="cron", store=fw_store, settings=cfg)
 
 
 @app.post("/analyze")
