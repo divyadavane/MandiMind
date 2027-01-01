@@ -355,7 +355,7 @@ export function RecoveryCaseModal({
             </section>
           )}
 
-        {/* Follow-up Photo Upload */}
+        {/* Follow-up Photo Upload (shows current baseline photo + new photo without cropping) */}
         <section className="rounded-2xl border-2 border-soil-200 bg-white p-3.5 space-y-2.5">
           <h3 className="text-sm font-extrabold text-soil-900">
             {t('recovery.followupTitle')}
@@ -364,18 +364,56 @@ export function RecoveryCaseModal({
             ref={fileInputRef}
             type="file"
             accept="image/*"
-            capture="environment"
             onChange={handleFileChange}
             className="sr-only"
           />
 
+          {baselinePhoto && !newPhotoDataUrl && (
+            <div className="rounded-xl border border-soil-200 bg-soil-50 p-2 space-y-1.5">
+              <div className="flex items-center justify-between text-[11px] font-bold text-soil-900/75">
+                <span>{t('progress.oldPhotoLabel')}</span>
+                <span>
+                  {new Date(baselinePhoto.photoDate).toLocaleDateString()}
+                </span>
+              </div>
+              <img
+                src={baselinePhoto.photoDataUrl}
+                alt={t('progress.oldPhotoLabel')}
+                className="max-h-44 w-full rounded-lg bg-white object-contain"
+              />
+            </div>
+          )}
+
           {newPhotoDataUrl ? (
             <div className="space-y-2">
-              <img
-                src={newPhotoDataUrl}
-                alt={t('recovery.followupTitle')}
-                className="h-36 w-full rounded-xl border border-leaf-600/40 object-cover"
-              />
+              <div className="grid grid-cols-2 gap-2">
+                {baselinePhoto && (
+                  <div className="rounded-xl border border-soil-200 bg-soil-50 p-1.5 space-y-1">
+                    <div className="text-[10px] font-extrabold uppercase text-soil-900/70">
+                      {t('progress.oldPhotoLabel')}
+                    </div>
+                    <img
+                      src={baselinePhoto.photoDataUrl}
+                      alt={t('progress.oldPhotoLabel')}
+                      className="h-32 w-full rounded-lg bg-white object-contain"
+                    />
+                  </div>
+                )}
+                <div
+                  className={`rounded-xl border border-leaf-600/40 bg-leaf-50/40 p-1.5 space-y-1 ${
+                    baselinePhoto ? '' : 'col-span-2'
+                  }`}
+                >
+                  <div className="text-[10px] font-extrabold uppercase text-leaf-800">
+                    {t('progress.newPhotoLabel')}
+                  </div>
+                  <img
+                    src={newPhotoDataUrl}
+                    alt={t('progress.newPhotoLabel')}
+                    className="h-32 w-full rounded-lg bg-white object-contain"
+                  />
+                </div>
+              </div>
               <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
