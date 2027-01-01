@@ -111,7 +111,16 @@ export function RecoveryCaseModal({
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
-    if (!file || !file.type.startsWith('image/')) return;
+    if (!file) return;
+
+    const looksLikeImage =
+      file.type.startsWith('image/') ||
+      /\.(jpe?g|png|webp|gif|bmp|jfif|heic|heif)$/i.test(file.name);
+    if (!looksLikeImage) {
+      setError(t('recovery.followupError'));
+      return;
+    }
+
     setError(null);
     try {
       const processed = await compressAndStripExif(file, consent.location);
@@ -121,8 +130,11 @@ export function RecoveryCaseModal({
       reader.onload = () => {
         if (typeof reader.result === 'string') {
           setNewPhotoDataUrl(reader.result);
+        } else {
+          setError(t('recovery.followupError'));
         }
       };
+      reader.onerror = () => setError(t('recovery.followupError'));
       reader.readAsDataURL(file);
     }
   };
@@ -355,18 +367,29 @@ export function RecoveryCaseModal({
             </section>
           )}
 
-        {/* Follow-up Photo Upload (shows current baseline photo + new photo without cropping) */}
+        {/* Follow-up Photo Upload (native <label> picker + full uncropped preview) */}
         <section className="rounded-2xl border-2 border-soil-200 bg-white p-3.5 space-y-2.5">
           <h3 className="text-sm font-extrabold text-soil-900">
             {t('recovery.followupTitle')}
           </h3>
           <input
+            id="recovery-followup-file-input"
             ref={fileInputRef}
             type="file"
-            accept="image/*"
+            accept="image/*,.jpg,.jpeg,.png,.webp,.jfif,.heic"
             onChange={handleFileChange}
+            disabled={busy}
             className="sr-only"
           />
+
+          {!consent.photo && (
+            <div
+              role="alert"
+              className="rounded-xl border-2 border-sun-600 bg-sun-50 p-2.5 text-xs font-bold text-sun-700"
+            >
+              {t('home.photoConsentRequired')}
+            </div>
+          )}
 
           {baselinePhoto && !newPhotoDataUrl && (
             <div className="rounded-xl border border-soil-200 bg-soil-50 p-2 space-y-1.5">
@@ -428,26 +451,26 @@ export function RecoveryCaseModal({
                   )}
                   <span>{t('recovery.submitFollowup')}</span>
                 </button>
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => fileInputRef.current?.click()}
-                  className="touch-target rounded-xl border-2 border-soil-300 bg-soil-50 px-3 py-2.5 text-xs font-extrabold text-soil-900"
+                <label
+                  htmlFor="recovery-followup-file-input"
+                  className={`touch-target flex cursor-pointer items-center justify-center rounded-xl border-2 border-soil-300 bg-soil-50 px-3 py-2.5 text-xs font-extrabold text-soil-900 ${
+                    busy ? 'pointer-events-none opacity-50' : ''
+                  }`}
                 >
                   {t('camera.retake')}
-                </button>
+                </label>
               </div>
             </div>
           ) : (
-            <button
-              type="button"
-              disabled={busy || !consent.photo}
-              onClick={() => fileInputRef.current?.click()}
-              className="touch-target flex w-full items-center justify-center gap-2 rounded-xl border-2 border-dashed border-leaf-700 bg-leaf-50 px-4 py-3 text-sm font-extrabold text-leaf-800 hover:bg-leaf-100 disabled:opacity-50"
+            <label
+              htmlFor="recovery-followup-file-input"
+              className={`touch-target flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl border-2 border-dashed border-leaf-700 bg-leaf-50 px-4 py-3 text-sm font-extrabold text-leaf-800 hover:bg-leaf-100 ${
+                busy || !consent.photo ? 'pointer-events-none opacity-50' : ''
+              }`}
             >
               <Camera className="h-5 w-5" aria-hidden="true" />
               <span>{t('recovery.uploadFollowupPhoto')}</span>
-            </button>
+            </label>
           )}
 
           {/* Demo-only "Simulate 3 days later" button (clearly labelled as simulated) */}
