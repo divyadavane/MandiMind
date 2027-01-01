@@ -97,24 +97,47 @@ async def verify_request_auth(
     if authorization and authorization.lower().startswith("bearer "):
         token = authorization[7:].strip()
         if token and token not in ("demo-token", "dev-token"):
-            if _ensure_firebase(settings):
+            project_id = (settings.firebase_project_id or settings.gcp_project_id or "").strip()
+            verified_claims = None
+            last_err: Optional[Exception] = None
+
+            # Primary: verify Firebase JWT signature against Google's public certs (works on Render without GCP ADC)
+            if project_id:
+                try:
+                    from google.auth.transport import requests as google_requests
+                    from google.oauth2 import id_token as google_id_token
+
+                    verified_claims = google_id_token.verify_firebase_token(
+                        token,
+                        google_requests.Request(),
+                        audience=project_id,
+                    )
+                except Exception as exc:
+                    last_err = exc
+
+            # Secondary: Firebase Admin SDK verification when initialized
+            if verified_claims is None and _ensure_firebase(settings):
                 try:
                     from firebase_admin import auth as fb_auth
 
-                    decoded = fb_auth.verify_id_token(token)
-                    uid = str(decoded.get("uid", uid))
-                    email = decoded.get("email")
-                    is_demo = False
+                    verified_claims = fb_auth.verify_id_token(token)
                 except Exception as exc:
-                    if settings.auth_required:
-                        raise HTTPException(
-                            status_code=status.HTTP_401_UNAUTHORIZED,
-                            detail=f"Invalid Firebase ID token: {exc}",
-                        ) from exc
+                    last_err = exc
+
+            if isinstance(verified_claims, dict) and (
+                verified_claims.get("uid") or verified_claims.get("user_id") or verified_claims.get("sub")
+            ):
+                uid = str(
+                    verified_claims.get("uid")
+                    or verified_claims.get("user_id")
+                    or verified_claims.get("sub")
+                )
+                email = verified_claims.get("email")
+                is_demo = False
             elif settings.auth_required:
                 raise HTTPException(
-                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                    detail="Firebase auth is required but not configured.",
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail=f"Invalid Firebase ID token: {last_err}",
                 )
         elif settings.auth_required:
             raise HTTPException(
