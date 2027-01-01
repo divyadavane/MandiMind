@@ -60,6 +60,11 @@ class Settings(BaseSettings):
     farm_watch_cron_secret: str = ""
     farm_watch_interval_seconds: int = 21600  # 6 hours locally
 
+    # Crop Recovery Agent dedicated Firestore storage (kept separate from GCP_PROJECT_ID so STT/TTS/FarmWatch are unaffected)
+    recovery_firestore_project_id: str = ""
+    recovery_firestore_credentials_json: str = ""
+    recovery_demo_simulation_enabled: bool = False
+
     @property
     def effective_gemini_key(self) -> str:
         return self.google_api_key or self.gemini_api_key

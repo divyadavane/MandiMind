@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   ArrowRight,
   CloudRainWind,
+  HeartPulse,
   History,
   Send,
   TrendingUp,
@@ -12,6 +13,13 @@ import { StatusPill } from '../../components/StatusPill';
 import { DamageReportCard } from '../results/DamageReportCard';
 import { ApprovalSheet } from '../approval/ApprovalSheet';
 import { ProgressCheckModal } from './ProgressCheckModal';
+import { RecoveryCaseModal } from '../recovery/RecoveryCaseModal';
+import { API_BASE_URL } from '../../lib/api';
+import {
+  getRecoveryStatusMeta,
+  listRecoveryCases,
+  type RecoveryCase,
+} from '../../lib/recoveryApi';
 import type { AnalysisSession, DamageReport } from '../../types/mandimind';
 import type { StartPipelinePayload } from '../capture/HomeScreen';
 
@@ -33,9 +41,69 @@ export function HistoryScreen({ onRunQueuedSession }: HistoryScreenProps) {
   );
   const [progressSession, setProgressSession] =
     useState<AnalysisSession | null>(null);
+  const [recoveryCases, setRecoveryCases] = useState<RecoveryCase[]>([]);
+  const [openRecoveryCase, setOpenRecoveryCase] = useState<RecoveryCase | null>(
+    null,
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+    void listRecoveryCases(API_BASE_URL)
+      .then((res) => {
+        if (!cancelled) setRecoveryCases(res.cases);
+      })
+      .catch(() => {
+        // Offline or backend unavailable — keep History screen working cleanly
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   return (
     <div className="space-y-5">
+      {/* Active Crop Recovery Plans */}
+      {recoveryCases.length > 0 && (
+        <section className="space-y-2.5">
+          <h2 className="flex items-center gap-2 text-base font-extrabold text-soil-900">
+            <HeartPulse className="h-5 w-5 text-leaf-700" aria-hidden="true" />
+            {t('recovery.historySectionTitle')}
+          </h2>
+          <div className="space-y-2">
+            {recoveryCases.map((rc) => {
+              const meta = getRecoveryStatusMeta(rc.status);
+              return (
+                <button
+                  key={rc.case_id}
+                  type="button"
+                  onClick={() => setOpenRecoveryCase(rc)}
+                  className="card-sunlight flex w-full items-center justify-between gap-3 p-3.5 text-left hover:bg-leaf-50/40"
+                >
+                  <div className="min-w-0 space-y-1">
+                    <div className="truncate text-sm font-extrabold text-soil-900">
+                      {t(`cropPicker.${rc.crop}`)} · {rc.disease_text}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span
+                        className={`inline-flex rounded-full border px-2 py-0.5 text-[11px] font-extrabold ${meta.badgeClass}`}
+                      >
+                        {t(meta.labelKey)}
+                      </span>
+                      {rc.next_check_date && (
+                        <span className="text-[11px] font-semibold text-soil-900/70">
+                          {t('recovery.nextCheckLabel')}: {rc.next_check_date}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                  <ArrowRight className="h-5 w-5 shrink-0 text-leaf-700" aria-hidden="true" />
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
       {/* Weather Damage Reports (only created via "Report weather damage") */}
       <section className="space-y-3">
         <div className="flex items-center justify-between gap-2">
@@ -186,6 +254,23 @@ export function HistoryScreen({ onRunQueuedSession }: HistoryScreenProps) {
       <ProgressCheckModal
         session={progressSession}
         onClose={() => setProgressSession(null)}
+      />
+
+      <RecoveryCaseModal
+        recoveryCase={openRecoveryCase}
+        onCaseUpdated={(updated) => {
+          setOpenRecoveryCase(updated);
+          setRecoveryCases((prev) =>
+            prev.map((c) => (c.case_id === updated.case_id ? updated : c)),
+          );
+        }}
+        onCaseDeleted={(deletedId) => {
+          setOpenRecoveryCase(null);
+          setRecoveryCases((prev) =>
+            prev.filter((c) => c.case_id !== deletedId),
+          );
+        }}
+        onClose={() => setOpenRecoveryCase(null)}
       />
     </div>
   );

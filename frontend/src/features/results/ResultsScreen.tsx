@@ -3,6 +3,8 @@ import {
   ChevronDown,
   ChevronUp,
   CloudRainWind,
+  HeartPulse,
+  Loader2,
   PlusCircle,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -14,8 +16,14 @@ import { PdfPreviewCard } from './PdfPreviewCard';
 import { FeedbackCard } from './FeedbackCard';
 import { ApprovalSheet } from '../approval/ApprovalSheet';
 import { TraceTimeline } from '../session/TraceTimeline';
+import { RecoveryCaseModal } from '../recovery/RecoveryCaseModal';
 import { SCENARIO_MARATHI_AUDIO_URLS, computeNetProfit } from '../../mocks/scenarios';
-import { localizeSessionResult } from '../../lib/api';
+import { API_BASE_URL, localizeSessionResult } from '../../lib/api';
+import {
+  createRecoveryCase,
+  saveCasePhotoLocally,
+  type RecoveryCase,
+} from '../../lib/recoveryApi';
 import {
   buildWhatsAppSummaryText,
   shareSummaryOnWhatsApp,
@@ -39,6 +47,8 @@ export function ResultsScreen() {
   const sessions = useAppStore((s) => s.sessions);
   const activeSessionId = useAppStore((s) => s.activeSessionId);
   const useMockMode = useAppStore((s) => s.useMockMode);
+  const profile = useAppStore((s) => s.profile);
+  const consent = useAppStore((s) => s.consent);
   const setActiveTab = useAppStore((s) => s.setActiveTab);
   const openDamageModal = useAppStore((s) => s.openDamageModal);
   const finishAnalyzingSession = useAppStore((s) => s.finishAnalyzingSession);
@@ -46,6 +56,11 @@ export function ResultsScreen() {
   const [showTrace, setShowTrace] = useState(useMockMode);
   const [approvalOpen, setApprovalOpen] = useState(false);
   const [shareNotice, setShareNotice] = useState<string | null>(null);
+  const [activeRecoveryCase, setActiveRecoveryCase] =
+    useState<RecoveryCase | null>(null);
+  const [recoveryWarning, setRecoveryWarning] = useState<string | null>(null);
+  const [recoveryStarting, setRecoveryStarting] = useState(false);
+  const [recoveryError, setRecoveryError] = useState<string | null>(null);
   const localizingKeyRef = useRef<string | null>(null);
 
   const rawLang = (i18n.language || 'mr').slice(0, 2);
@@ -201,6 +216,93 @@ export function ResultsScreen() {
         diagnosis={displayDiagnosis}
         photoDataUrl={session.photoDataUrl}
         onRetake={() => setActiveTab('home')}
+      />
+
+      {/* Start Crop Recovery Plan */}
+      <div className="space-y-2">
+        <button
+          type="button"
+          disabled={recoveryStarting}
+          onClick={async () => {
+            setRecoveryStarting(true);
+            setRecoveryError(null);
+            try {
+              let coords: { lat: number; lon: number } | null = null;
+              if (consent.location && typeof navigator !== 'undefined' && navigator.geolocation) {
+                coords = await new Promise((resolve) => {
+                  navigator.geolocation.getCurrentPosition(
+                    (pos) =>
+                      resolve({
+                        lat: pos.coords.latitude,
+                        lon: pos.coords.longitude,
+                      }),
+                    () => resolve(null),
+                    { enableHighAccuracy: false, timeout: 3000, maximumAge: 60_000 },
+                  );
+                });
+              }
+              const diseaseTitle =
+                displayDiagnosis.diseaseText ??
+                (displayDiagnosis.diseaseKey ? t(displayDiagnosis.diseaseKey) : 'Leaf check');
+              const resp = await createRecoveryCase(API_BASE_URL, {
+                session_id: session.id,
+                crop: session.crop,
+                disease_text: diseaseTitle,
+                confidence: displayDiagnosis.confidence,
+                language: activeLang,
+                village: profile.village,
+                district: profile.district,
+                location_consented: Boolean(consent.location && coords),
+                lat: coords?.lat ?? null,
+                lon: coords?.lon ?? null,
+              });
+              if (session.photoDataUrl) {
+                await saveCasePhotoLocally(
+                  resp.case.case_id,
+                  session.photoDataUrl,
+                  session.createdAt,
+                );
+              }
+              setRecoveryWarning(resp.warning ?? null);
+              setActiveRecoveryCase(resp.case);
+            } catch (err: unknown) {
+              setRecoveryError(
+                err instanceof Error ? err.message : t('recovery.startError'),
+              );
+            } finally {
+              setRecoveryStarting(false);
+            }
+          }}
+          className="flex min-h-[54px] w-full items-center justify-center gap-2 rounded-2xl border-2 border-leaf-700 bg-leaf-700 px-5 py-3 text-base font-extrabold text-white shadow-sm hover:bg-leaf-800 disabled:opacity-60"
+        >
+          {recoveryStarting ? (
+            <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />
+          ) : (
+            <HeartPulse className="h-5 w-5" aria-hidden="true" />
+          )}
+          <span>
+            {recoveryStarting
+              ? t('recovery.startingPlan')
+              : t('recovery.startPlanButton')}
+          </span>
+        </button>
+        {recoveryError && (
+          <p
+            role="alert"
+            className="rounded-xl border border-red-700/50 bg-red-50 px-3 py-2 text-xs font-bold text-red-900"
+          >
+            {recoveryError}
+          </p>
+        )}
+      </div>
+
+      <RecoveryCaseModal
+        recoveryCase={activeRecoveryCase}
+        initialWarning={recoveryWarning}
+        initialPhotoDataUrl={session.photoDataUrl}
+        onCaseUpdated={(updated) => setActiveRecoveryCase(updated)}
+        onCaseDeleted={() => setActiveRecoveryCase(null)}
+        onClose={() => setActiveRecoveryCase(null)}
       />
 
       <MarginTable comparison={session.mandiComparison} />

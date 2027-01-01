@@ -297,15 +297,22 @@ async def _tool_read_followup_due_checks(
     due: List[Dict[str, Any]] = []
     for rec in [*real_records, *demo_records]:
         checked_dt = _parse_iso(str(rec.get("checked_at") or ""))
+        due_at_raw = rec.get("due_at")
+        due_at_dt = _parse_iso(str(due_at_raw)) if due_at_raw else None
         due_days = int(rec.get("due_after_days") or 3)
-        if checked_dt and (now_utc - checked_dt) >= timedelta(days=due_days):
+        is_due = (
+            (due_at_dt is not None and now_utc >= due_at_dt)
+            or (due_at_dt is None and checked_dt is not None and (now_utc - checked_dt) >= timedelta(days=due_days))
+        )
+        if is_due:
+            days_since = int((now_utc - checked_dt).days) if checked_dt else due_days
             due.append(
                 {
                     "session_id": str(rec.get("session_id") or ""),
                     "crop": str(rec.get("crop") or "tomato"),
                     "disease_text": str(rec.get("disease_text") or ""),
                     "checked_at": str(rec.get("checked_at") or ""),
-                    "days_since": int((now_utc - checked_dt).days),
+                    "days_since": max(0, days_since),
                     "is_demo_data": bool(rec.get("is_demo_data", False)),
                 }
             )

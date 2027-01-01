@@ -18,6 +18,7 @@ import { useAppStore } from '../../store/useAppStore';
 import { signOutFirebaseAuth } from '../../lib/firebase';
 import { API_BASE_URL, deleteOwnFeedback } from '../../lib/api';
 import { deleteAllFarmWatchData } from '../../lib/farmWatchApi';
+import { deleteAllRecoveryCases } from '../../lib/recoveryApi';
 import type { DemoScenarioId, Language } from '../../types/mandimind';
 
 const LANGS: { code: Language; label: string }[] = [
@@ -68,6 +69,9 @@ export function SettingsScreen() {
       // Offline or unauthenticated — local feedback is already wiped
     });
     void deleteAllFarmWatchData(API_BASE_URL).catch(() => {
+      // Offline or unauthenticated — ignore
+    });
+    void deleteAllRecoveryCases(API_BASE_URL).catch(() => {
       // Offline or unauthenticated — ignore
     });
     setConfirmDelete(false);

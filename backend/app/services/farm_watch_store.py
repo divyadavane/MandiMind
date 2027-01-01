@@ -126,8 +126,9 @@ class FarmWatchStore:
         disease_text: str,
         checked_at: Optional[str] = None,
         due_after_days: int = 3,
+        due_at: Optional[str] = None,
     ) -> None:
-        """Record metadata for a real completed leaf check (no photo/voice)."""
+        """Record metadata for a real completed leaf check or dated reminder (never overwrites settings)."""
         doc = self.get_user_doc(uid)
         existing = [r for r in doc.get("real_followups", []) if r.get("session_id") != session_id]
         rec = FarmWatchFollowupRecord(
@@ -136,6 +137,7 @@ class FarmWatchStore:
             disease_text=disease_text[:200],
             checked_at=checked_at or utc_now_iso(),
             due_after_days=due_after_days,
+            due_at=due_at,
             is_demo_data=False,
         )
         existing.insert(0, rec.model_dump())
