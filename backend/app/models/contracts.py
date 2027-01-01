@@ -312,6 +312,7 @@ class FarmWatchFollowupRecord(BaseModel):
     disease_text: str = ""
     checked_at: str
     due_after_days: int = 3
+    due_at: Optional[str] = None
     is_demo_data: bool = False
 
 
@@ -392,3 +393,110 @@ class FarmWatchStateResponse(BaseModel):
 class FarmWatchDeleteResponse(BaseModel):
     deleted: bool
     storage: Literal["firestore", "local"]
+
+
+RecoveryStatus = Literal[
+    "monitoring",
+    "improving",
+    "worsening",
+    "escalated",
+    "recovered",
+]
+
+
+class RecoveryCheckRecord(BaseModel):
+    check_id: str
+    checked_at: str
+    verdict: Optional[str] = None
+    summary: str = ""
+    is_simulated: bool = False
+
+
+class RecoveryActionLogEntry(BaseModel):
+    step: int
+    tool: str
+    status: Literal["ok", "error", "blocked"]
+    reason: str
+    summary: str
+    created_at: str
+
+
+class RecoveryPendingApproval(BaseModel):
+    approval_id: str
+    kind: Literal["followup_reminder"] = "followup_reminder"
+    next_check_date: str
+    note: str
+    status: Literal["pending", "approved", "declined"] = "pending"
+
+
+class RecoveryCase(BaseModel):
+    case_id: str
+    uid: str
+    session_id: str
+    crop: CropType
+    disease_text: str
+    confidence: int = Field(ge=0, le=100)
+    language: Language = "mr"
+    village: str = ""
+    district: str = ""
+    location_consented: bool = False
+    lat: Optional[float] = None
+    lon: Optional[float] = None
+    status: RecoveryStatus = "monitoring"
+    current_plan: str = ""
+    next_check_date: Optional[str] = None
+    escalation_reason: Optional[str] = None
+    pending_approval: Optional[RecoveryPendingApproval] = None
+    checks: List[RecoveryCheckRecord] = Field(default_factory=list)
+    action_log: List[RecoveryActionLogEntry] = Field(default_factory=list)
+    created_at: str
+    updated_at: str
+    storage: Literal["firestore", "local"] = "local"
+
+
+class RecoveryCaseCreateRequest(BaseModel):
+    """Strict schema: never accepts uid/user_id from request body."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    session_id: str = Field(min_length=1, max_length=64)
+    crop: CropType
+    disease_text: str = Field(min_length=1, max_length=300)
+    confidence: int = Field(ge=0, le=100)
+    language: Language = "mr"
+    village: str = Field(default="", max_length=120)
+    district: str = Field(default="", max_length=120)
+    location_consented: bool = False
+    lat: Optional[float] = None
+    lon: Optional[float] = None
+
+
+class RecoveryFollowupRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    language: Language = "mr"
+    photo_consented: bool = False
+    old_photo_base64: Optional[str] = None
+    new_photo_base64: Optional[str] = None
+    old_date: str = ""
+    new_date: str = ""
+    simulate_days_ahead: Optional[int] = Field(default=None, ge=1, le=30)
+
+
+class RecoveryApprovalRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    approval_id: str = Field(min_length=1, max_length=64)
+    decision: Literal["approved", "declined"]
+
+
+class RecoveryCaseListResponse(BaseModel):
+    cases: List[RecoveryCase] = Field(default_factory=list)
+    storage: Literal["firestore", "local"] = "local"
+    demo_simulation_enabled: bool = False
+
+
+class RecoveryCaseRunResponse(BaseModel):
+    case: RecoveryCase
+    warning: Optional[str] = None
+    demo_simulation_enabled: bool = False

@@ -34,6 +34,13 @@ from app.models.contracts import (
     FarmWatchSettingsRequest,
     FarmWatchStateResponse,
     FeedbackCreateRequest,
+    RecoveryApprovalRequest,
+    RecoveryCase,
+    RecoveryCaseCreateRequest,
+    RecoveryCaseListResponse,
+    RecoveryCaseRunResponse,
+    RecoveryFollowupRequest,
+    RecoveryCheckRecord,
     FeedbackDeleteResponse,
     FeedbackResponse,
     Language,
@@ -795,6 +802,264 @@ async def trigger_farm_watch_cron(
             detail="Cloud Scheduler header required on Cloud Run.",
         )
     return await run_farm_watch_for_all_opted_in(triggered_by="cron", store=fw_store, settings=cfg)
+
+
+# ---------------------------------------------------------------------------
+# Crop Recovery Agent Endpoints (per-user ownership, approval-gated reminders)
+# ---------------------------------------------------------------------------
+
+
+@app.post("/v1/recovery/cases", response_model=RecoveryCaseRunResponse)
+async def create_recovery_case(
+    body: RecoveryCaseCreateRequest,
+    user: AuthenticatedUser = Depends(verify_request_auth),
+    cfg: Settings = Depends(get_settings),
+) -> RecoveryCaseRunResponse:
+    from app.agents.recovery_agent import run_recovery_agent
+    from app.services.recovery_store import RecoveryStorageError, get_recovery_store
+
+    if (cfg.auth_required or bool(os.getenv("K_SERVICE"))) and user.is_anonymous_demo:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Verified farmer sign-in is required for Crop Recovery cases.",
+        )
+
+    rec_store = get_recovery_store()
+    now_iso = datetime.now(timezone.utc).isoformat()
+    initial_case = RecoveryCase(
+        case_id=f"rc-{uuid4().hex[:10]}",
+        uid=user.uid,
+        session_id=body.session_id,
+        crop=body.crop,
+        disease_text=body.disease_text,
+        confidence=body.confidence,
+        language=body.language,
+        village=body.village.strip(),
+        district=body.district.strip(),
+        location_consented=body.location_consented,
+        lat=body.lat if body.location_consented else None,
+        lon=body.lon if body.location_consented else None,
+        status="monitoring",
+        checks=[
+            RecoveryCheckRecord(
+                check_id=f"chk-{uuid4().hex[:8]}",
+                checked_at=now_iso,
+                summary=body.disease_text,
+                is_simulated=False,
+            )
+        ],
+        created_at=now_iso,
+        updated_at=now_iso,
+        storage=rec_store.storage_backend,
+    )
+    try:
+        saved_case, warning = await run_recovery_agent(
+            initial_case,
+            trigger="initial",
+            store=rec_store,
+            settings=cfg,
+        )
+        return RecoveryCaseRunResponse(
+            case=saved_case,
+            warning=warning,
+            demo_simulation_enabled=cfg.recovery_demo_simulation_enabled,
+        )
+    except RecoveryStorageError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@app.get("/v1/recovery/cases", response_model=RecoveryCaseListResponse)
+async def list_recovery_cases(
+    user: AuthenticatedUser = Depends(verify_request_auth),
+    cfg: Settings = Depends(get_settings),
+) -> RecoveryCaseListResponse:
+    from app.services.recovery_store import RecoveryStorageError, get_recovery_store
+
+    if (cfg.auth_required or bool(os.getenv("K_SERVICE"))) and user.is_anonymous_demo:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Verified farmer sign-in is required for Crop Recovery cases.",
+        )
+    rec_store = get_recovery_store()
+    try:
+        return RecoveryCaseListResponse(
+            cases=rec_store.list_cases(user.uid),
+            storage=rec_store.storage_backend,
+            demo_simulation_enabled=cfg.recovery_demo_simulation_enabled,
+        )
+    except RecoveryStorageError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@app.get("/v1/recovery/cases/{case_id}", response_model=RecoveryCaseRunResponse)
+async def get_recovery_case(
+    case_id: str,
+    user: AuthenticatedUser = Depends(verify_request_auth),
+    cfg: Settings = Depends(get_settings),
+) -> RecoveryCaseRunResponse:
+    from app.services.recovery_store import RecoveryStorageError, get_recovery_store
+
+    rec_store = get_recovery_store()
+    try:
+        case = rec_store.get_case(user.uid, case_id)
+    except RecoveryStorageError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    if not case:
+        raise HTTPException(status_code=404, detail="Recovery case not found.")
+    return RecoveryCaseRunResponse(
+        case=case,
+        demo_simulation_enabled=cfg.recovery_demo_simulation_enabled,
+    )
+
+
+@app.post("/v1/recovery/cases/{case_id}/followup", response_model=RecoveryCaseRunResponse)
+async def run_recovery_followup(
+    case_id: str,
+    body: RecoveryFollowupRequest,
+    user: AuthenticatedUser = Depends(verify_request_auth),
+    cfg: Settings = Depends(get_settings),
+) -> RecoveryCaseRunResponse:
+    from datetime import timedelta
+
+    from app.agents.recovery_agent import run_recovery_agent
+    from app.services.recovery_store import RecoveryStorageError, get_recovery_store
+
+    if body.simulate_days_ahead is not None and not cfg.recovery_demo_simulation_enabled:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Date simulation is disabled on this server (RECOVERY_DEMO_SIMULATION_ENABLED=false).",
+        )
+    if (body.old_photo_base64 or body.new_photo_base64) and not body.photo_consented:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Photo consent is required for follow-up photo comparison.",
+        )
+
+    rec_store = get_recovery_store()
+    try:
+        case = rec_store.get_case(user.uid, case_id)
+    except RecoveryStorageError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    if not case:
+        raise HTTPException(status_code=404, detail="Recovery case not found.")
+
+    case.language = body.language
+    ref_now = (
+        datetime.now(timezone.utc) + timedelta(days=body.simulate_days_ahead)
+        if body.simulate_days_ahead is not None
+        else datetime.now(timezone.utc)
+    )
+    try:
+        updated, warning = await run_recovery_agent(
+            case,
+            trigger="simulated_followup" if body.simulate_days_ahead else "followup",
+            old_photo_base64=body.old_photo_base64,
+            new_photo_base64=body.new_photo_base64,
+            old_date=body.old_date,
+            new_date=body.new_date or ref_now.isoformat(),
+            reference_now=ref_now,
+            is_simulated=body.simulate_days_ahead is not None,
+            store=rec_store,
+            settings=cfg,
+        )
+        return RecoveryCaseRunResponse(
+            case=updated,
+            warning=warning,
+            demo_simulation_enabled=cfg.recovery_demo_simulation_enabled,
+        )
+    except RecoveryStorageError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@app.post("/v1/recovery/cases/{case_id}/approve", response_model=RecoveryCaseRunResponse)
+async def approve_recovery_action(
+    case_id: str,
+    body: RecoveryApprovalRequest,
+    user: AuthenticatedUser = Depends(verify_request_auth),
+    fw_store: FarmWatchStore = Depends(get_farm_watch_store),
+    cfg: Settings = Depends(get_settings),
+) -> RecoveryCaseRunResponse:
+    from app.models.contracts import RecoveryActionLogEntry
+    from app.services.recovery_store import RecoveryStorageError, get_recovery_store
+
+    rec_store = get_recovery_store()
+    try:
+        case = rec_store.get_case(user.uid, case_id)
+    except RecoveryStorageError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    if not case:
+        raise HTTPException(status_code=404, detail="Recovery case not found.")
+
+    pending = case.pending_approval
+    if not pending or pending.approval_id != body.approval_id or pending.status != "pending":
+        raise HTTPException(status_code=400, detail="No matching pending approval found.")
+
+    pending.status = body.decision
+    if body.decision == "approved" and pending.kind == "followup_reminder":
+        # Register dated reminder in Farm Watch WITHOUT overwriting existing Farm Watch settings
+        fw_store.record_real_followup_check(
+            user.uid,
+            session_id=case.case_id,
+            crop=case.crop,
+            disease_text=case.disease_text,
+            checked_at=case.updated_at,
+            due_at=f"{pending.next_check_date}T09:00:00+05:30",
+        )
+        case.next_check_date = pending.next_check_date
+
+    case.action_log.append(
+        RecoveryActionLogEntry(
+            step=len(case.action_log) + 1,
+            tool="farmer_approval",
+            status="ok",
+            reason=(
+                f"Farmer approved in-app reminder for {pending.next_check_date}."
+                if body.decision == "approved"
+                else "Farmer declined the proposed reminder."
+            ),
+            summary=f"Reminder {body.decision}.",
+            created_at=datetime.now(timezone.utc).isoformat(),
+        )
+    )
+    try:
+        saved = rec_store.save_case(case)
+    except RecoveryStorageError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    return RecoveryCaseRunResponse(
+        case=saved,
+        demo_simulation_enabled=cfg.recovery_demo_simulation_enabled,
+    )
+
+
+@app.delete("/v1/recovery/cases/{case_id}")
+async def delete_recovery_case(
+    case_id: str,
+    user: AuthenticatedUser = Depends(verify_request_auth),
+) -> Dict[str, Any]:
+    from app.services.recovery_store import RecoveryStorageError, get_recovery_store
+
+    rec_store = get_recovery_store()
+    try:
+        deleted = rec_store.delete_case(user.uid, case_id)
+    except RecoveryStorageError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    if not deleted:
+        raise HTTPException(status_code=404, detail="Recovery case not found.")
+    return {"deleted": True, "case_id": case_id}
+
+
+@app.delete("/v1/recovery/cases")
+async def delete_all_recovery_cases(
+    user: AuthenticatedUser = Depends(verify_request_auth),
+) -> Dict[str, Any]:
+    from app.services.recovery_store import RecoveryStorageError, get_recovery_store
+
+    rec_store = get_recovery_store()
+    try:
+        count = rec_store.delete_all_cases(user.uid)
+    except RecoveryStorageError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    return {"deleted_count": count, "storage": rec_store.storage_backend}
 
 
 @app.post("/analyze")
