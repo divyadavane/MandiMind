@@ -23,7 +23,10 @@ export const BackendTraceEventSchema = z.object({
   agent: z.enum(['supervisor', 'validator', 'agronomy', 'mandi', 'subsidy']),
   tool: z.string().nullable().optional(),
   message_key: z.string(),
-  message_params: z.record(z.string(), z.union([z.string(), z.number()])).nullable().optional(),
+  message_params: z
+    .record(z.string(), z.union([z.string(), z.number()]))
+    .nullable()
+    .optional(),
   latency_ms: z.number().default(0),
   status: z.enum(['ok', 'warning', 'error']).default('ok'),
   timestamp: z.string(),
@@ -42,6 +45,17 @@ export interface StreamCallbacks {
   onCompleted?: (data: Record<string, unknown>) => void;
   onApprovalRequired?: (data: Record<string, unknown>) => void;
   onError?: (err: Error) => void;
+  initialLastEventId?: string;
+  maxRetries?: number;
+}
+
+class FatalSseError extends Error {
+  status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = 'FatalSseError';
+    this.status = status;
+  }
 }
 
 export function mapBackendEventToTrace(raw: BackendTraceEvent): TraceEvent {
@@ -66,26 +80,37 @@ export async function subscribeSessionSse(
   callbacks: StreamCallbacks,
   signal: AbortSignal,
 ): Promise<void> {
-  let lastEventId: string | undefined;
+  const maxRetries = callbacks.maxRetries ?? 3;
+  let retries = 0;
+  let completedSeen = false;
+
+  const headers: Record<string, string> = {
+    ...(auth.jwtToken ? { Authorization: `Bearer ${auth.jwtToken}` } : {}),
+    ...(auth.appCheckToken ? { 'X-Firebase-AppCheck': auth.appCheckToken } : {}),
+    ...(callbacks.initialLastEventId
+      ? { 'last-event-id': callbacks.initialLastEventId }
+      : {}),
+  };
 
   await fetchEventSource(streamUrl, {
     method: 'GET',
     signal,
     openWhenHidden: true,
-    headers: {
-      ...(auth.jwtToken ? { Authorization: `Bearer ${auth.jwtToken}` } : {}),
-      ...(auth.appCheckToken ? { 'X-Firebase-AppCheck': auth.appCheckToken } : {}),
-      ...(lastEventId ? { 'Last-Event-ID': lastEventId } : {}),
-    },
+    headers,
     async onopen(response) {
-      if (!response.ok) {
-        throw new Error(`SSE connection failed with HTTP ${response.status}`);
+      if (response.ok) {
+        retries = 0;
+        return;
       }
+      if (response.status >= 400 && response.status < 500 && response.status !== 429) {
+        throw new FatalSseError(
+          `SSE rejected with HTTP ${response.status}`,
+          response.status,
+        );
+      }
+      throw new Error(`SSE connection failed with HTTP ${response.status}`);
     },
     onmessage(msg) {
-      if (msg.id) {
-        lastEventId = msg.id;
-      }
       if (!msg.data) return;
       let parsedJson: unknown;
       try {
@@ -105,14 +130,30 @@ export async function subscribeSessionSse(
         callbacks.onApprovalRequired?.(raw.data);
       }
       if (raw.type === 'completed' && raw.data) {
+        completedSeen = true;
         callbacks.onCompleted?.(raw.data);
+      }
+    },
+    onclose() {
+      // If server closed before emitting completed, trigger retry unless aborted
+      if (!completedSeen && !signal.aborted) {
+        throw new Error('SSE stream closed unexpectedly before completion');
       }
     },
     onerror(err) {
       if (signal.aborted) return;
-      const errorObj = err instanceof Error ? err : new Error('SSE stream error');
-      callbacks.onError?.(errorObj);
-      throw errorObj;
+      if (err instanceof FatalSseError) {
+        callbacks.onError?.(err);
+        throw err;
+      }
+      retries += 1;
+      if (retries > maxRetries) {
+        const errorObj = err instanceof Error ? err : new Error('SSE stream error');
+        callbacks.onError?.(errorObj);
+        throw errorObj;
+      }
+      // Return retry delay (ms) so fetchEventSource reconnects with Last-Event-ID
+      return 1000 * retries;
     },
   });
 }

@@ -1207,3 +1207,282 @@ async def test_farm_watch_cron_auth_scheduler_dedup_demo_and_could_not_check(mon
         app.dependency_overrides.pop(verify_request_auth, None)
         fw_store.delete_all_user_data("fw-user-a")
         fw_store.delete_all_user_data("fw-user-b")
+
+
+@pytest.mark.asyncio
+async def test_marathi_voice_stt_signed_upload_and_last_event_id_reconnect(monkeypatch):
+    """#7-#8 & #6: Signed PUT upload (photo + mr-IN audio), Chirp STT wiring, and SSE Last-Event-ID replay."""
+    from unittest.mock import AsyncMock
+
+    monkeypatch.setattr(
+        "app.agents.pipeline.transcribe_marathi_audio",
+        AsyncMock(return_value=("माझ्या टोमॅटोच्या पानांवर डाग आहेत", "cloud_stt_v2_chirp")),
+    )
+
+    leaf_bytes = _make_sharp_leaf_jpeg()
+    fake_webm = b"\x1a\x45\xdf\xa3" + b"webm-opus-sample" * 8
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        # 1. Sign & PUT photo
+        p_sign = await client.post(
+            "/v1/uploads/sign",
+            json={"kind": "photo", "content_type": "image/jpeg", "filename": "leaf.jpg", "photo_consented": True},
+        )
+        assert p_sign.status_code == 200
+        p_data = p_sign.json()
+        p_put = await client.put(p_data["upload_url"], content=leaf_bytes, headers=p_data["headers"])
+        assert p_put.status_code == 200
+
+        # 2. Sign & PUT Marathi WebM/Opus audio
+        a_sign = await client.post(
+            "/v1/uploads/sign",
+            json={"kind": "audio", "content_type": "audio/webm", "filename": "voice.webm", "voice_consented": True},
+        )
+        assert a_sign.status_code == 200
+        a_data = a_sign.json()
+        a_put = await client.put(a_data["upload_url"], content=fake_webm, headers=a_data["headers"])
+        assert a_put.status_code == 200
+
+        # 3. Create session referencing uploaded object keys
+        create_resp = await client.post(
+            "/v1/sessions",
+            json={
+                "crop": "tomato",
+                "quantity_quintals": 10,
+                "language": "mr",
+                "photo_object_key": p_data["object_key"],
+                "audio_object_key": a_data["object_key"],
+                "photo_consented": True,
+                "voice_consented": True,
+                "include_subsidy": False,
+            },
+        )
+        assert create_resp.status_code == 200
+        sid = create_resp.json()["session_id"]
+        await asyncio.sleep(0.35)
+
+        # Full SSE stream
+        full_sse = await client.get(f"/v1/sessions/{sid}/events")
+        assert full_sse.status_code == 200
+        all_events = _parse_sse_events(full_sse.text)
+        assert any(e.get("tool") == "cloud_stt_v2_chirp" and e.get("type") == "tool_result" for e in all_events)
+        assert get_session_store().sessions[sid].state["voice_transcript"] == "माझ्या टोमॅटोच्या पानांवर डाग आहेत"
+
+        # Last-Event-ID reconnect skips already-received events
+        mid_seq = all_events[2]["seq"]
+        replay_sse = await client.get(
+            f"/v1/sessions/{sid}/events",
+            headers={"Last-Event-ID": str(mid_seq)},
+        )
+        assert replay_sse.status_code == 200
+        replayed = _parse_sse_events(replay_sse.text)
+        assert all(e["seq"] > mid_seq for e in replayed)
+        assert len(replayed) == len(all_events) - 3
+
+
+@pytest.mark.asyncio
+async def test_parallel_state_cibrc_bounds_and_weather_timeout_fallback(monkeypatch):
+    """#9-#12: Parallel Agronomy+Mandi -> session.state, Weather 2s fallback, and CIB&RC dosage bounds."""
+    import base64
+    from app.services.guardrails import before_tool_callback
+    from app.tools.mcp_wrappers import fetch_weather_with_timeout
+
+    # 1. CIB&RC before_tool_callback enforces allow-list, crop label, and max dosage
+    state: Dict[str, Any] = {"crop": "tomato"}
+    ok_dec = before_tool_callback("recommend_treatment", {"chemical_name": "mancozeb", "crop": "tomato", "dose_per_l": 2.0}, state)
+    assert ok_dec.allowed is True
+
+    bad_dose = before_tool_callback("recommend_treatment", {"chemical_name": "mancozeb", "crop": "tomato", "dose_per_l": 9.0}, state)
+    assert bad_dose.allowed is False and bad_dose.code == "DOSAGE_OUT_OF_BOUNDS"
+
+    bad_crop = before_tool_callback("recommend_treatment", {"chemical_name": "copper oxychloride", "crop": "onion", "dose_per_l": 2.0}, state)
+    assert bad_crop.allowed is False and bad_crop.code == "CIBRC_CROP_MISMATCH"
+
+    unknown_chem = before_tool_callback("recommend_treatment", {"chemical_name": "unregistered_spray", "crop": "tomato"}, state)
+    assert unknown_chem.allowed is False and unknown_chem.code == "CIBRC_NOT_ALLOWLISTED"
+
+    # 2. Weather 2s timeout triggers fallback
+    weather_out = await fetch_weather_with_timeout(20.0, 73.9, timeout_s=0.001)
+    assert weather_out.fallback_used is True
+    assert weather_out.fallback_reason == "weather_timeout_2s"
+
+    # 3. Full session populates parallel session.state (agronomy_result + mandi_result) before completed
+    leaf_b64 = base64.b64encode(_make_sharp_leaf_jpeg()).decode("ascii")
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        resp = await client.post(
+            "/v1/sessions",
+            json={
+                "crop": "tomato",
+                "quantity_quintals": 10,
+                "language": "mr",
+                "photo_base64": leaf_b64,
+                "include_subsidy": False,
+            },
+        )
+        assert resp.status_code == 200
+        sid = resp.json()["session_id"]
+        await asyncio.sleep(0.35)
+        rec = get_session_store().sessions[sid]
+        assert "agronomy_result" in rec.state
+        assert "mandi_result" in rec.state
+        assert len(rec.state["agronomy_result"]["citations"]) >= 1
+        assert len(rec.state["mandi_result"]["rows"]) >= 1
+
+
+@pytest.mark.asyncio
+async def test_pdf_sha256_match_hitl_edit_reject_and_firestore_audit(monkeypatch):
+    """#13-#15: Downloaded PDF matches pdf_sha256, HITL Edit + Reject with Idempotency-Key, and Firestore audit log."""
+    import base64
+    import hashlib
+
+    # Mock Firestore client to verify subsidy_pdfs + audit_logs persistence calls
+    written_docs: List[tuple[str, str, Dict[str, Any]]] = []
+
+    class _FakeDocRef:
+        def __init__(self, col: str, doc_id: str) -> None:
+            self.col = col
+            self.doc_id = doc_id
+
+        def set(self, payload: Dict[str, Any]) -> None:
+            written_docs.append((self.col, self.doc_id, payload))
+
+    class _FakeCollection:
+        def __init__(self, col: str) -> None:
+            self.col = col
+
+        def document(self, doc_id: str) -> _FakeDocRef:
+            return _FakeDocRef(self.col, doc_id)
+
+    class _FakeFirestore:
+        def collection(self, col: str) -> _FakeCollection:
+            return _FakeCollection(col)
+
+    store = get_session_store()
+    monkeypatch.setattr(store, "_get_firestore", lambda: _FakeFirestore())
+
+    leaf_b64 = base64.b64encode(_make_sharp_leaf_jpeg()).decode("ascii")
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        # Case A: Edit + Approve
+        r1 = await client.post(
+            "/v1/sessions",
+            json={
+                "crop": "tomato",
+                "quantity_quintals": 10,
+                "language": "mr",
+                "photo_base64": leaf_b64,
+                "include_subsidy": True,
+            },
+        )
+        assert r1.status_code == 200
+        sid1 = r1.json()["session_id"]
+
+        apr1 = None
+        for _ in range(50):
+            apr1 = next((a for a in store.approvals.values() if a.session_id == sid1), None)
+            if apr1:
+                break
+            await asyncio.sleep(0.05)
+        assert apr1 is not None
+
+        # Verify PDF download SHA-256 matches apr1.pdf_sha256
+        pdf_name = apr1.pdf_url.rsplit("/", 1)[-1]
+        pdf_dl = await client.get(f"/v1/media/pdf/{pdf_name}")
+        assert pdf_dl.status_code == 200
+        assert hashlib.sha256(pdf_dl.content).hexdigest() == apr1.pdf_sha256
+
+        edit_resp = await client.post(
+            f"/v1/approvals/{apr1.approval_id}",
+            headers={"Idempotency-Key": "idem-edit-1"},
+            json={
+                "action": "edit",
+                "pdf_sha256": apr1.pdf_sha256,
+                "edited_fields": {"village": "पिंपळगाव", "land_area_acres": 3.5},
+            },
+        )
+        assert edit_resp.status_code == 200
+        assert edit_resp.json()["status"] == "edited_approved"
+        assert edit_resp.json()["pdf_sha256"] == apr1.pdf_sha256
+
+        # Case B: Reject
+        r2 = await client.post(
+            "/v1/sessions",
+            json={
+                "crop": "onion",
+                "quantity_quintals": 15,
+                "language": "mr",
+                "photo_base64": leaf_b64,
+                "include_subsidy": True,
+            },
+        )
+        assert r2.status_code == 200
+        sid2 = r2.json()["session_id"]
+        apr2 = None
+        for _ in range(50):
+            apr2 = next((a for a in store.approvals.values() if a.session_id == sid2), None)
+            if apr2:
+                break
+            await asyncio.sleep(0.05)
+        assert apr2 is not None
+
+        rej_resp = await client.post(
+            f"/v1/approvals/{apr2.approval_id}",
+            headers={"Idempotency-Key": "idem-reject-1"},
+            json={
+                "action": "reject",
+                "pdf_sha256": apr2.pdf_sha256,
+                "reason": "Need to verify land area first",
+            },
+        )
+        assert rej_resp.status_code == 200
+        assert rej_resp.json()["status"] == "rejected"
+
+    # Verify Firestore writes for both PDF SHA-256 and immutable audit logs
+    cols_written = {col for col, _, _ in written_docs}
+    assert any(c.endswith("subsidy_pdfs") for c in cols_written)
+    assert any(c.endswith("audit_logs") for c in cols_written)
+    audit_entries = [p for c, _, p in written_docs if c.endswith("audit_logs")]
+    assert any(e["status"] == "edited_approved" and e["immutable"] is True for e in audit_entries)
+    assert any(e["status"] == "rejected" and e["immutable"] is True for e in audit_entries)
+
+
+@pytest.mark.asyncio
+async def test_low_confidence_task16_dosage_withheld_top3_and_kvk_referral():
+    """#16: Low-confidence (<80%) withholds dosage, renders top-3 candidates, and includes KVK referral."""
+    import base64
+
+    leaf_b64 = base64.b64encode(_make_sharp_leaf_jpeg()).decode("ascii")
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        resp = await client.post(
+            "/v1/sessions",
+            json={
+                "crop": "tomato",
+                "quantity_quintals": 10,
+                "language": "mr",
+                "photo_base64": leaf_b64,
+                "include_subsidy": False,
+                "simulate_low_confidence": True,
+            },
+        )
+        assert resp.status_code == 200
+        sid = resp.json()["session_id"]
+        await asyncio.sleep(0.35)
+        sse_resp = await client.get(f"/v1/sessions/{sid}/events")
+        events = _parse_sse_events(sse_resp.text)
+
+        assert any(e.get("type") == "guardrail_blocked" and e.get("tool") == "after_model_callback" for e in events)
+        completed = [e for e in events if e.get("type") == "completed"]
+        data = completed[-1]["data"]
+        diag = data["diagnosis"]
+
+        assert diag["confidence"] < 80
+        assert diag["dosage_withheld"] is True
+        assert diag["kvk_escalation_required"] is True
+        assert len(diag["top_candidates"]) == 3
+        assert "1800-180-1551" in diag["kvk_advice_text"] or "KVK" in diag["kvk_advice_text"]
+        assert "कृषी विज्ञान केंद्र" in data["audio_summary_text"]
+        for step in diag["care_steps_text"]:
+            assert "g/l" not in step.lower() and "ml/l" not in step.lower()
+

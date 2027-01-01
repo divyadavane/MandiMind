@@ -258,7 +258,9 @@
     "approvePacket": "मंजूर करें",
     "editAndApprove": "बदलाव सहेजकर मंजूर करें",
     "rejectPacket": "अस्वीकार करें",
-    "reviewPacket": "जांचें व मंजूर करें"
+    "reviewPacket": "जांचें व मंजूर करें",
+    "rejectedTitle": "दस्तावेज़ अस्वीकार किया गया",
+    "rejectedDesc": "आपकी अस्वीकृति ऑडिट लॉग में दर्ज की गई है। कोई आवेदन नहीं भेजा गया।"
   },
   "history": {
     "title": "पिछली जांच",

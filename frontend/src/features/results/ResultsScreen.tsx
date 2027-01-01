@@ -242,6 +242,7 @@ export function ResultsScreen() {
 
       {approvalOpen && session.subsidyPacket && (
         <ApprovalSheet
+          key={session.subsidyPacket.approvalId}
           report={null}
           subsidyPacket={session.subsidyPacket}
           onClose={() => setApprovalOpen(false)}

@@ -166,6 +166,7 @@ export function App() {
       <WeatherDamageModal />
       {pendingApproval && (
         <ApprovalSheet
+          key={pendingApproval.approvalId}
           report={null}
           subsidyPacket={pendingApproval}
           onClose={() => setPendingApproval(null)}

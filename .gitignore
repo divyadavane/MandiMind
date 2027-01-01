@@ -9,13 +9,26 @@ frontend/.env
 frontend/.env.*
 !frontend/.env.example
 
-# Python
+# Service account & private keys (never commit credentials)
+*service-account*.json
+*firebase-adminsdk*.json
+service-account*.json
+gcp-key*.json
+credentials.json
+*.pem
+*.key
+
+# Lock & cache files (keep frontend/package-lock.json)
+*.lock
+*.lck
+.git/*.lock
 .venv/
 venv/
 __pycache__/
 *.py[cod]
 .pytest_cache/
 backend/.local_data/
+frontend/node_modules/.tmp/
 
 # Node / Frontend
 frontend/node_modules/

@@ -10,6 +10,7 @@ import type {
   TraceEvent,
 } from '../types/mandimind';
 import { buildMandiComparison } from '../mocks/scenarios';
+import { getFreshAuthTokens } from './firebase';
 import { subscribeSessionSse, type SseAuthHeaders } from './sse';
 
 export const API_BASE_URL =
@@ -30,6 +31,14 @@ export function getAuthHeaders(): SseAuthHeaders {
   };
 }
 
+export async function getFreshAuthHeaders(): Promise<SseAuthHeaders> {
+  try {
+    return await getFreshAuthTokens();
+  } catch {
+    return getAuthHeaders();
+  }
+}
+
 export async function signAndUploadBlob(
   kind: 'photo' | 'audio',
   blob: Blob,
@@ -39,7 +48,7 @@ export async function signAndUploadBlob(
   photoConsented = true,
   voiceConsented = true,
 ): Promise<string> {
-  const auth = getAuthHeaders();
+  const auth = await getFreshAuthHeaders();
   const signResp = await fetch(`${API_BASE_URL}/v1/uploads/sign`, {
     method: 'POST',
     signal,
@@ -156,7 +165,7 @@ export async function runLiveSessionV1({
     );
   }
 
-  const auth = getAuthHeaders();
+  const auth = await getFreshAuthHeaders();
   const createResp = await fetch(`${API_BASE_URL}/v1/sessions`, {
     method: 'POST',
     signal,
@@ -378,7 +387,7 @@ export async function submitApprovalDecision(params: {
   resumed_at: string;
   idempotent_replay: boolean;
 }> {
-  const auth = getAuthHeaders();
+  const auth = await getFreshAuthHeaders();
   const resp = await fetch(`${API_BASE_URL}/v1/approvals/${params.approvalId}`, {
     method: 'POST',
     headers: {
@@ -419,7 +428,7 @@ export async function submitSessionFeedback(params: {
   session_id: string;
   saved_at: string;
 }> {
-  const auth = getAuthHeaders();
+  const auth = await getFreshAuthHeaders();
   const payload: Record<string, unknown> = {
     session_id: params.sessionId,
     crop: params.crop,
@@ -454,7 +463,7 @@ export async function submitSessionFeedback(params: {
 }
 
 export async function deleteOwnFeedback(): Promise<void> {
-  const auth = getAuthHeaders();
+  const auth = await getFreshAuthHeaders();
   await fetch(`${API_BASE_URL}/v1/feedback/me`, {
     method: 'DELETE',
     headers: {
@@ -525,7 +534,7 @@ export async function fetchDamageWeatherHistory(params: {
   village: string;
   district: string;
 }): Promise<DamageWeatherSnapshot> {
-  const auth = getAuthHeaders();
+  const auth = await getFreshAuthHeaders();
   const fallbackUnavailable = (): DamageWeatherSnapshot => ({
     available: false,
     reason: 'api_unavailable',

@@ -258,7 +258,9 @@
     "approvePacket": "मंजूर करा",
     "editAndApprove": "बदल जतन करून मंजूर करा",
     "rejectPacket": "नाकारा",
-    "reviewPacket": "तपासा व मंजूर करा"
+    "reviewPacket": "तपासा व मंजूर करा",
+    "rejectedTitle": "दस्तऐवज नाकारला गेला",
+    "rejectedDesc": "तुमची नोंद ऑडिट लॉगमध्ये सुरक्षित केली आहे. कोणताही अर्ज पाठवला नाही."
   },
   "history": {
     "title": "मागील तपासण्या",

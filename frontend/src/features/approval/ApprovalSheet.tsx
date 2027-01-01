@@ -55,6 +55,11 @@ export function ApprovalSheet({
   );
   const [notes, setNotes] = useState(report?.voiceNoteSummary ?? '');
   const [saved, setSaved] = useState(report?.status === 'saved_for_farmer');
+  const [decisionStatus, setDecisionStatus] = useState<SubsidyPacket['status'] | null>(
+    subsidyPacket?.status && subsidyPacket.status !== 'pending'
+      ? subsidyPacket.status
+      : null,
+  );
   const [copied, setCopied] = useState(false);
 
   const [submitting, setSubmitting] = useState(false);
@@ -123,6 +128,7 @@ export function ApprovalSheet({
         reason: action === 'reject' ? notes.trim() || 'Farmer rejected packet' : undefined,
       });
       onSubsidyDecision?.(resp.status, editedFields);
+      setDecisionStatus(resp.status);
       setSaved(true);
     } catch (err) {
       setSubmitError(
@@ -215,15 +221,29 @@ export function ApprovalSheet({
 
         {saved ? (
           <div className="space-y-3">
-            <div className="rounded-xl border-2 border-leaf-600 bg-leaf-50 p-3.5 space-y-1">
-              <div className="flex items-center gap-2 text-base font-extrabold text-leaf-800">
-                <CheckCircle2 className="h-5 w-5" aria-hidden="true" />
-                <span>{t('approval.savedTitle')}</span>
+            {decisionStatus === 'rejected' ? (
+              <div className="rounded-xl border-2 border-red-700/60 bg-red-50 p-3.5 space-y-1">
+                <div className="flex items-center gap-2 text-base font-extrabold text-red-900">
+                  <XCircle className="h-5 w-5" aria-hidden="true" />
+                  <span>{t('approval.rejectedTitle', { defaultValue: 'Packet rejected' })}</span>
+                </div>
+                <p className="text-xs font-semibold leading-relaxed text-soil-900">
+                  {t('approval.rejectedDesc', {
+                    defaultValue: 'Your rejection was logged. Nothing was submitted.',
+                  })}
+                </p>
               </div>
-              <p className="text-xs font-semibold leading-relaxed text-soil-900">
-                {t('approval.savedDesc')}
-              </p>
-            </div>
+            ) : (
+              <div className="rounded-xl border-2 border-leaf-600 bg-leaf-50 p-3.5 space-y-1">
+                <div className="flex items-center gap-2 text-base font-extrabold text-leaf-800">
+                  <CheckCircle2 className="h-5 w-5" aria-hidden="true" />
+                  <span>{t('approval.savedTitle')}</span>
+                </div>
+                <p className="text-xs font-semibold leading-relaxed text-soil-900">
+                  {t('approval.savedDesc')}
+                </p>
+              </div>
+            )}
 
             <a
               href="tel:14447"

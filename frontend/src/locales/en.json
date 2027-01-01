@@ -258,7 +258,9 @@
     "approvePacket": "Approve & Sign Packet",
     "editAndApprove": "Save Edits & Approve",
     "rejectPacket": "Reject Packet",
-    "reviewPacket": "Review & Approve"
+    "reviewPacket": "Review & Approve",
+    "rejectedTitle": "Packet rejected",
+    "rejectedDesc": "Your rejection was recorded in the audit log. Nothing was submitted."
   },
   "history": {
     "title": "Past checks",
