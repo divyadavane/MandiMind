@@ -87,7 +87,9 @@ async def verify_request_auth(
     limiter: SlidingWindowRateLimiter = Depends(get_rate_limiter),
 ) -> AuthenticatedUser:
     """Verify Firebase Bearer JWT and optional X-Firebase-AppCheck, then enforce rate limit."""
-    uid = f"anon:{request.client.host if request.client else 'local'}"
+    forwarded_for = (request.headers.get("x-forwarded-for") or "").split(",")[0].strip()
+    client_host = forwarded_for or (request.client.host if request.client else "local")
+    uid = f"anon:{client_host}"
     email: Optional[str] = None
     app_check_ok = False
     is_demo = True

@@ -203,13 +203,30 @@ export async function clearAllCasePhotosLocally(): Promise<void> {
 // Authenticated REST API calls
 // ---------------------------------------------------------------------------
 
-function getAuthHeaders(custom?: Record<string, string>): Record<string, string> {
+async function getAuthHeaders(
+  custom?: Record<string, string>,
+): Promise<Record<string, string>> {
   if (custom) return custom;
-  const token =
+  let jwtToken =
     typeof window !== 'undefined'
       ? window.localStorage.getItem('mandimind_jwt') || 'demo-token'
       : 'demo-token';
-  return { Authorization: `Bearer ${token}` };
+  const headers: Record<string, string> = {};
+
+  if (typeof window !== 'undefined') {
+    try {
+      const { getFreshAuthTokens } = await import('./firebase');
+      const fresh = await getFreshAuthTokens();
+      if (fresh.jwtToken) jwtToken = fresh.jwtToken;
+      if (fresh.appCheckToken) {
+        headers['X-Firebase-AppCheck'] = fresh.appCheckToken;
+      }
+    } catch {
+      // Keep stored JWT if Firebase SDK is unavailable
+    }
+  }
+  headers.Authorization = `Bearer ${jwtToken}`;
+  return headers;
 }
 
 async function parseJsonOrThrow<T>(resp: Response): Promise<T> {
@@ -246,7 +263,7 @@ export async function createRecoveryCase(
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      ...getAuthHeaders(authHeaders),
+      ...(await getAuthHeaders(authHeaders)),
     },
     body: JSON.stringify(payload),
   });
@@ -258,7 +275,7 @@ export async function listRecoveryCases(
   authHeaders?: Record<string, string>,
 ): Promise<RecoveryCaseListResponse> {
   const resp = await fetch(`${apiBaseUrl}/v1/recovery/cases`, {
-    headers: getAuthHeaders(authHeaders),
+    headers: await getAuthHeaders(authHeaders),
   });
   return parseJsonOrThrow<RecoveryCaseListResponse>(resp);
 }
@@ -283,7 +300,7 @@ export async function runRecoveryFollowup(
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        ...getAuthHeaders(authHeaders),
+        ...(await getAuthHeaders(authHeaders)),
       },
       body: JSON.stringify(payload),
     },
@@ -304,7 +321,7 @@ export async function approveRecoveryAction(
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        ...getAuthHeaders(authHeaders),
+        ...(await getAuthHeaders(authHeaders)),
       },
       body: JSON.stringify({ approval_id: approvalId, decision }),
     },
@@ -321,7 +338,7 @@ export async function deleteRecoveryCase(
     `${apiBaseUrl}/v1/recovery/cases/${encodeURIComponent(caseId)}`,
     {
       method: 'DELETE',
-      headers: getAuthHeaders(authHeaders),
+      headers: await getAuthHeaders(authHeaders),
     },
   );
   await parseJsonOrThrow<{ deleted: boolean }>(resp);
@@ -334,7 +351,7 @@ export async function deleteAllRecoveryCases(
 ): Promise<void> {
   const resp = await fetch(`${apiBaseUrl}/v1/recovery/cases`, {
     method: 'DELETE',
-    headers: getAuthHeaders(authHeaders),
+    headers: await getAuthHeaders(authHeaders),
   });
   await parseJsonOrThrow<{ deleted_count: number }>(resp);
   await clearAllCasePhotosLocally();
