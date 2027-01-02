@@ -141,32 +141,40 @@ export function HomeScreen({ onStartPipeline }: HomeScreenProps) {
   };
 
   return (
-    <div className="space-y-4">
-      <div className="rounded-2xl bg-leaf-50 border-2 border-leaf-600/30 p-3.5">
-        <p className="text-base font-extrabold text-leaf-800">
+    <div className="space-y-6">
+      {/* Typographic canvas header directly over crop-field backdrop */}
+      <div className="px-0.5 pt-1">
+        <div className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-[#E08A3C] drop-shadow-[0_1px_2px_rgba(0,0,0,0.55)]">
+          <span
+            className="h-1.5 w-1.5 rounded-full bg-[#E08A3C]"
+            aria-hidden="true"
+          />
+          <span>{t('home.eyebrow')}</span>
+        </div>
+        <h2 className="mt-1 text-2xl sm:text-3xl font-extrabold tracking-tight text-white drop-shadow-[0_2px_4px_rgba(0,0,0,0.55)]">
           {t('home.greeting', { name: profile.name })}
-        </p>
+        </h2>
       </div>
 
       {offlineMode && (
         <div
           role="status"
-          className="flex items-start gap-2.5 rounded-2xl border-2 border-sun-600 bg-sun-50 p-3.5 text-sm font-bold text-sun-700"
+          className="flex items-start gap-2.5 rounded-2xl border border-[#E08A3C]/50 bg-[#4A2E14]/80 p-4 text-sm font-bold text-[#FDECC2] shadow-lg backdrop-blur-md"
         >
-          <WifiOff className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
+          <WifiOff className="mt-0.5 h-5 w-5 shrink-0 text-[#E08A3C]" aria-hidden="true" />
           <p>{t('home.offlineBanner')}</p>
         </div>
       )}
 
       {!offlineMode && queuedSessions.length > 0 && (
-        <div className="flex items-center justify-between gap-3 rounded-2xl border-2 border-sun-600 bg-sun-50 p-3.5">
-          <div className="text-sm font-extrabold text-sun-700">
+        <div className="flex items-center justify-between gap-3 rounded-2xl border border-[#E08A3C]/50 bg-[#4A2E14]/80 p-4 shadow-lg backdrop-blur-md">
+          <div className="text-sm font-bold text-[#FDECC2]">
             {t('home.queuedBannerTitle', { count: queuedSessions.length })}
           </div>
           <button
             type="button"
             onClick={handleFlushFirstQueued}
-            className="touch-target shrink-0 rounded-xl bg-sun-600 px-3.5 py-2 text-xs font-extrabold text-white hover:bg-sun-700"
+            className="touch-target shrink-0 rounded-xl bg-[#C86D2D] px-3.5 py-2 text-xs font-bold text-white hover:bg-[#9E4F1B]"
           >
             {t('home.queuedBannerAction')}
           </button>
@@ -174,10 +182,10 @@ export function HomeScreen({ onStartPipeline }: HomeScreenProps) {
       )}
 
       {/* Step 1: Crop & Quantity */}
-      <section className="card-sunlight p-4">
-        <h2 className="mb-3 text-base font-extrabold text-soil-900">
+      <section className="card-frosted p-6 sm:p-7">
+        <h3 className="mb-4 text-lg font-extrabold tracking-tight text-white">
           {t('home.step1Title')}
-        </h2>
+        </h3>
         <CropQuantityPicker
           crop={selectedCrop}
           quantityQuintals={quantityQuintals}
@@ -187,14 +195,14 @@ export function HomeScreen({ onStartPipeline }: HomeScreenProps) {
       </section>
 
       {/* Step 2: Leaf Photo */}
-      <section className="card-sunlight p-4">
-        <h2 className="mb-3 text-base font-extrabold text-soil-900">
+      <section className="card-frosted p-6 sm:p-7">
+        <h3 className="mb-4 text-lg font-extrabold tracking-tight text-white">
           {t('home.step2Title')}
-        </h2>
+        </h3>
         {!consent.photo ? (
           <div
             role="alert"
-            className="rounded-xl border-2 border-sun-600 bg-sun-50 p-3 text-xs font-bold text-sun-700"
+            className="rounded-xl border border-[#E08A3C]/50 bg-[#4A2E14]/70 p-3 text-xs font-bold text-[#FDECC2]"
           >
             {t('home.photoConsentRequired')}
           </div>
@@ -213,14 +221,14 @@ export function HomeScreen({ onStartPipeline }: HomeScreenProps) {
       </section>
 
       {/* Step 3: Voice Question */}
-      <section className="card-sunlight p-4">
-        <h2 className="mb-3 text-base font-extrabold text-soil-900">
+      <section className="card-frosted p-6 sm:p-7">
+        <h3 className="mb-4 text-lg font-extrabold tracking-tight text-white">
           {t('home.step3Title')}
-        </h2>
+        </h3>
         {!consent.voice ? (
           <div
             role="alert"
-            className="rounded-xl border-2 border-sun-600 bg-sun-50 p-3 text-xs font-bold text-sun-700"
+            className="rounded-xl border border-[#E08A3C]/50 bg-[#4A2E14]/70 p-3 text-xs font-bold text-[#FDECC2]"
           >
             {t('home.voiceConsentRequired')}
           </div>
@@ -237,7 +245,7 @@ export function HomeScreen({ onStartPipeline }: HomeScreenProps) {
       {validationErrorKey && (
         <div
           role="alert"
-          className="rounded-xl border-2 border-red-700/50 bg-red-50 p-3 text-xs font-extrabold text-red-900"
+          className="rounded-xl border border-red-400/50 bg-red-950/80 p-3 text-xs font-bold text-red-100 backdrop-blur-md"
         >
           {t(validationErrorKey)}
         </div>
@@ -248,7 +256,7 @@ export function HomeScreen({ onStartPipeline }: HomeScreenProps) {
         type="button"
         onClick={handleSubmit}
         disabled={!canSubmit}
-        className="flex min-h-[60px] w-full items-center justify-center gap-2.5 rounded-2xl bg-leaf-700 px-5 py-4 text-lg font-extrabold text-white shadow-md transition-colors hover:bg-leaf-800 active:scale-[0.99] disabled:cursor-not-allowed disabled:bg-soil-200 disabled:text-soil-900/50"
+        className="flex min-h-[58px] w-full items-center justify-center gap-2.5 rounded-2xl border border-white/25 bg-[#163F28] px-6 py-4 text-base font-extrabold text-white shadow-lg transition-colors hover:bg-[#0F2D1C] active:scale-[0.99] disabled:cursor-not-allowed disabled:border-white/15 disabled:bg-white/15 disabled:text-white/50 disabled:backdrop-blur-md"
       >
         <Send className="h-5 w-5" aria-hidden="true" />
         <span>
@@ -257,17 +265,17 @@ export function HomeScreen({ onStartPipeline }: HomeScreenProps) {
       </button>
 
       {/* Dedicated Weather Damage Report Entry (NEVER tied to disease diagnosis) */}
-      <section className="rounded-2xl border-2 border-sun-600/60 bg-sun-50 p-4 space-y-2.5">
+      <section className="rounded-2xl border border-[#E08A3C]/45 bg-[#3D2816]/75 p-6 sm:p-7 text-white shadow-xl backdrop-blur-md space-y-3.5">
         <div className="flex items-start gap-2.5">
           <CloudRainWind
-            className="mt-0.5 h-6 w-6 shrink-0 text-sun-700"
+            className="mt-0.5 h-5 w-5 shrink-0 text-[#E08A3C]"
             aria-hidden="true"
           />
           <div>
-            <h2 className="text-base font-extrabold text-soil-900">
+            <h3 className="text-base font-extrabold text-white">
               {t('home.weatherDamageCtaTitle')}
-            </h2>
-            <p className="mt-1 text-xs font-medium leading-relaxed text-soil-900/80">
+            </h3>
+            <p className="mt-1 text-xs font-medium leading-relaxed text-white/80">
               {t('home.weatherDamageCtaDesc')}
             </p>
           </div>
@@ -275,25 +283,25 @@ export function HomeScreen({ onStartPipeline }: HomeScreenProps) {
         <button
           type="button"
           onClick={openDamageModal}
-          className="touch-target flex w-full items-center justify-center gap-2 rounded-xl border-2 border-sun-700 bg-sun-600 px-4 py-3 text-sm font-extrabold text-white hover:bg-sun-700"
+          className="touch-target flex w-full items-center justify-center gap-2 rounded-xl border border-white/20 bg-[#C86D2D] px-4 py-3 text-sm font-bold text-white shadow-sm transition-colors hover:bg-[#9E4F1B]"
         >
-          <CloudRainWind className="h-5 w-5" aria-hidden="true" />
+          <CloudRainWind className="h-4 w-4" aria-hidden="true" />
           <span>{t('home.weatherDamageCtaButton')}</span>
         </button>
       </section>
 
       {/* Recent Checks */}
       {recentSessions.length > 0 && (
-        <section className="card-sunlight p-4 space-y-2.5">
+        <section className="card-frosted p-6 sm:p-7 space-y-3.5">
           <div className="flex items-center justify-between">
-            <h2 className="flex items-center gap-1.5 text-sm font-extrabold text-soil-900">
-              <History className="h-4 w-4 text-leaf-700" aria-hidden="true" />
+            <h3 className="flex items-center gap-1.5 text-sm font-extrabold text-white">
+              <History className="h-4 w-4 text-[#E08A3C]" aria-hidden="true" />
               {t('home.recentTitle')}
-            </h2>
+            </h3>
             <button
               type="button"
               onClick={() => setActiveTab('history')}
-              className="min-h-[40px] px-2 text-xs font-extrabold text-leaf-700 hover:underline"
+              className="min-h-[40px] px-2 text-xs font-bold text-[#F6D399] hover:underline"
             >
               {t('home.viewAll')}
             </button>
@@ -309,15 +317,15 @@ export function HomeScreen({ onStartPipeline }: HomeScreenProps) {
                     ? openSessionResult(item.id)
                     : setActiveTab('history')
                 }
-                className="flex min-h-[56px] w-full items-center justify-between gap-2 rounded-xl border border-soil-200 bg-soil-50 px-3 py-2.5 text-left hover:bg-soil-100"
+                className="flex min-h-[56px] w-full items-center justify-between gap-2 rounded-xl border border-white/40 bg-[#F7F5EE] px-3.5 py-2.5 text-left text-[#1C241E] transition-colors hover:bg-white"
               >
                 <div className="min-w-0">
-                  <div className="truncate text-sm font-extrabold text-soil-900">
+                  <div className="truncate text-sm font-bold text-[#1C241E]">
                     {t(`cropPicker.${item.crop}`)} · {item.quantityQuintals}{' '}
                     {t('cropPicker.quintalsUnit')}
                   </div>
                   {item.diagnosis && (
-                    <div className="truncate text-xs font-medium text-soil-900/75">
+                    <div className="truncate text-xs font-medium text-[#536055]">
                       {item.diagnosis.diseaseText ??
                         (item.diagnosis.diseaseKey
                           ? t(item.diagnosis.diseaseKey)
@@ -335,7 +343,7 @@ export function HomeScreen({ onStartPipeline }: HomeScreenProps) {
                           : item.status
                     }
                   />
-                  <ArrowRight className="h-4 w-4 text-soil-900/50" aria-hidden="true" />
+                  <ArrowRight className="h-4 w-4 text-[#536055]" aria-hidden="true" />
                 </div>
               </button>
             ))}

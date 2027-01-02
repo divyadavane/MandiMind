@@ -13,31 +13,31 @@
   }
 
   body {
-    font-family: 'Mukta', 'Noto Sans Devanagari', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    font-family: 'Plus Jakarta Sans', 'Mukta', 'Noto Sans Devanagari', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
     font-feature-settings: 'locl' 1;
-    background-color: #f7f8f3;
-    color: #162114;
+    background-color: #102618;
+    color: #ffffff;
     overflow-x: hidden;
   }
 
   /* Distinct Marathi Devanagari typeface + Marathi OpenType localized glyphs (ल, श, ५, ८, ९) */
   html[lang='mr'] body,
   html[lang='mr-IN'] body {
-    font-family: 'Mukta', 'Noto Sans Devanagari', system-ui, sans-serif;
+    font-family: 'Mukta', 'Plus Jakarta Sans', 'Noto Sans Devanagari', system-ui, sans-serif;
     font-feature-settings: 'locl' 1;
   }
 
   /* Distinct Hindi Devanagari typeface + standard Hindi OpenType localized glyphs */
   html[lang='hi'] body,
   html[lang='hi-IN'] body {
-    font-family: 'Hind', 'Noto Sans Devanagari', system-ui, sans-serif;
+    font-family: 'Hind', 'Plus Jakarta Sans', 'Noto Sans Devanagari', system-ui, sans-serif;
     font-feature-settings: 'locl' 1;
   }
 
-  /* Clean Latin sans-serif for English */
+  /* Clean Latin sans-serif pairing for English */
   html[lang='en'] body,
   html[lang='en-IN'] body {
-    font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    font-family: 'Plus Jakarta Sans', 'Noto Sans Devanagari', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   }
 
   button,
@@ -55,8 +55,12 @@
     min-width: 48px;
   }
 
+  .card-frosted {
+    @apply rounded-2xl border border-white/25 bg-[#2B3A2E]/65 text-white shadow-xl backdrop-blur-md;
+  }
+
   .card-sunlight {
-    @apply rounded-2xl border-2 border-soil-200 bg-white shadow-sm;
+    @apply rounded-2xl border border-white/40 bg-[#F7F5EE]/95 text-soil-900 shadow-lg backdrop-blur-md;
   }
 }
 

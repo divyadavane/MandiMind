@@ -1,5 +1,12 @@
 import { useRef, useState } from 'react';
-import { Camera, CheckCircle2, Image as ImageIcon, RefreshCw } from 'lucide-react';
+import {
+  Camera,
+  CheckCircle2,
+  Image as ImageIcon,
+  RefreshCw,
+  ScanLine,
+  Upload,
+} from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import {
   SAMPLE_BLURRY_PHOTO_SVG,
@@ -24,7 +31,8 @@ export function CameraCapture({
   onPhotoChange,
 }: CameraCaptureProps) {
   const { t } = useTranslation();
-  const inputRef = useRef<HTMLInputElement | null>(null);
+  const cameraInputRef = useRef<HTMLInputElement | null>(null);
+  const uploadInputRef = useRef<HTMLInputElement | null>(null);
   const locationConsented = useAppStore((s) => s.consent.location);
   // Sample pictures are for Mock/demo mode only — never for a real (Live) check
   const useMockMode = useAppStore((s) => s.useMockMode);
@@ -61,9 +69,9 @@ export function CameraCapture({
   };
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-3.5">
       <input
-        ref={inputRef}
+        ref={cameraInputRef}
         type="file"
         accept="image/*"
         capture="environment"
@@ -71,56 +79,76 @@ export function CameraCapture({
         className="sr-only"
         aria-label={t('camera.takePhoto')}
       />
+      <input
+        ref={uploadInputRef}
+        type="file"
+        accept="image/*"
+        onChange={handleFileChange}
+        className="sr-only"
+        aria-label={t('camera.uploadPhoto')}
+      />
 
       {photoDataUrl ? (
-        <div className="space-y-2.5">
-          <div className="relative overflow-hidden rounded-xl border-2 border-leaf-600 bg-soil-100">
+        <div className="space-y-3">
+          <div className="relative overflow-hidden rounded-xl border border-white/30 bg-[#16261B]">
             <img
               src={photoDataUrl}
               alt={t('camera.photoReady')}
-              className="h-44 w-full object-cover"
+              className="h-52 w-full object-cover"
             />
-            <span className="absolute left-2.5 top-2.5 inline-flex items-center gap-1 rounded-full bg-leaf-700 px-3 py-1 text-xs font-bold text-white shadow">
-              <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+            <span className="absolute left-3 top-3 inline-flex items-center gap-1.5 rounded-full border border-white/30 bg-[#163F28] px-3 py-1 text-xs font-bold text-white shadow-sm">
+              <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
               {t('camera.photoReady')}
             </span>
           </div>
           <button
             type="button"
-            onClick={() => inputRef.current?.click()}
-            className="touch-target flex w-full items-center justify-center gap-2 rounded-xl border-2 border-soil-200 bg-white px-4 py-2.5 text-sm font-bold text-soil-900 hover:bg-soil-50"
+            onClick={() => cameraInputRef.current?.click()}
+            className="touch-target flex w-full items-center justify-center gap-2 rounded-xl border border-white/25 bg-white/15 px-4 py-2.5 text-sm font-bold text-white transition-colors hover:bg-white/25"
           >
             <RefreshCw className="h-4 w-4" aria-hidden="true" />
-            {t('camera.retake')}
+            <span>{t('camera.retake')}</span>
           </button>
         </div>
       ) : (
-        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-          <button
-            type="button"
-            onClick={() => inputRef.current?.click()}
-            className="flex min-h-[56px] items-center justify-center gap-2.5 rounded-xl border-2 border-leaf-700 bg-leaf-700 px-4 py-3 text-base font-extrabold text-white shadow-sm hover:bg-leaf-800"
-          >
-            <Camera className="h-6 w-6 shrink-0" aria-hidden="true" />
-            <span>{t('camera.takePhoto')}</span>
-          </button>
+        <div className="space-y-2.5">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <button
+              type="button"
+              onClick={() => cameraInputRef.current?.click()}
+              className="flex min-h-[54px] w-full items-center justify-center gap-2.5 whitespace-nowrap rounded-xl border border-white/25 bg-[#163F28] px-5 py-3 text-base font-bold text-white shadow-md transition-colors hover:bg-[#0F2D1C] active:scale-[0.99]"
+            >
+              <Camera className="h-5 w-5 shrink-0" aria-hidden="true" />
+              <span>{t('camera.takePhoto')}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => uploadInputRef.current?.click()}
+              className="flex min-h-[54px] w-full items-center justify-center gap-2.5 whitespace-nowrap rounded-xl border border-white/30 bg-white/15 px-5 py-3 text-base font-bold text-white transition-colors hover:bg-white/25 active:scale-[0.99]"
+            >
+              <Upload className="h-5 w-5 shrink-0" aria-hidden="true" />
+              <span>{t('camera.uploadPhoto')}</span>
+            </button>
+          </div>
 
           {useMockMode && (
-          <button
-            type="button"
-            onClick={handleUseSample}
-            className="flex min-h-[56px] items-center justify-center gap-2 rounded-xl border-2 border-leaf-700 bg-leaf-50 px-4 py-3 text-sm font-extrabold text-leaf-800 hover:bg-leaf-100"
-          >
-            <ImageIcon className="h-5 w-5 shrink-0" aria-hidden="true" />
-            <span>{t('camera.useSample')}</span>
-          </button>
+            <button
+              type="button"
+              onClick={handleUseSample}
+              className="flex min-h-[46px] w-full items-center justify-center gap-2 whitespace-nowrap rounded-xl border border-white/20 bg-white/10 px-4 py-2.5 text-sm font-bold text-white/90 transition-colors hover:bg-white/20"
+            >
+              <ImageIcon className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>{t('camera.useSample')}</span>
+            </button>
           )}
         </div>
       )}
 
-      <p className="text-xs font-medium text-soil-900/75">
-        {compressing ? t('camera.compressing') : t('camera.tip')}
-      </p>
+      <div className="flex items-center gap-2 text-xs font-medium text-white/80">
+        <ScanLine className="h-4 w-4 shrink-0 text-[#F6D399]" aria-hidden="true" />
+        <span>{compressing ? t('camera.compressing') : t('camera.tip')}</span>
+      </div>
     </div>
   );
 }

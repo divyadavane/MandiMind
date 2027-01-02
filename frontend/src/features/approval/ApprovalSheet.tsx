@@ -165,21 +165,21 @@ export function ApprovalSheet({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-2 sm:items-center"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-black/65 p-2 backdrop-blur-sm sm:items-center"
       role="dialog"
       aria-modal="true"
       aria-labelledby="approval-sheet-title"
     >
-      <div className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-2xl border-2 border-leaf-700 bg-white p-4 shadow-xl space-y-4">
+      <div className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-2xl border border-white/25 bg-[#2B3A2E]/95 p-5 sm:p-6 text-white shadow-2xl backdrop-blur-md space-y-4">
         <div className="flex items-start justify-between gap-2">
           <div>
             <h2
               id="approval-sheet-title"
-              className="text-lg font-extrabold text-soil-900"
+              className="text-lg font-extrabold text-white"
             >
               {t('approval.title')}
             </h2>
-            <p className="mt-0.5 text-xs font-semibold text-soil-900/75">
+            <p className="mt-0.5 text-xs font-semibold text-white/80">
               {subsidyPacket ? subsidyPacket.schemeName : t('approval.subtitle')}
             </p>
           </div>
@@ -187,14 +187,14 @@ export function ApprovalSheet({
             type="button"
             onClick={onClose}
             aria-label={t('approval.close')}
-            className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-soil-200 bg-soil-50 text-soil-900"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-white/20 bg-white/10 text-white hover:bg-white/20"
           >
             <X className="h-5 w-5" aria-hidden="true" />
           </button>
         </div>
 
         {subsidyPacket && (
-          <div className="flex items-center justify-between gap-2 rounded-xl border border-sun-600 bg-sun-50 px-3 py-2 text-xs font-extrabold text-sun-700">
+          <div className="flex items-center justify-between gap-2 rounded-xl border border-[#E08A3C]/50 bg-[#4A2E14]/90 px-3 py-2 text-xs font-extrabold text-[#FDECC2]">
             <span className="inline-flex items-center gap-1.5">
               <Clock className="h-4 w-4" aria-hidden="true" />
               {isExpired
@@ -277,31 +277,31 @@ export function ApprovalSheet({
         ) : (
           <div className="space-y-3">
             <label className="block space-y-1">
-              <span className="text-xs font-extrabold text-soil-900">
+              <span className="text-xs font-extrabold text-white/90">
                 {t('approval.editVillage')}
               </span>
               <input
                 type="text"
                 value={village}
                 onChange={(e) => setVillage(e.target.value)}
-                className="min-h-[48px] w-full rounded-xl border-2 border-soil-200 px-3 py-2 text-sm font-bold text-soil-900 focus:border-leaf-700 focus:outline-none"
+                className="min-h-[48px] w-full rounded-xl border border-white/40 bg-[#F7F5EE] px-3 py-2 text-sm font-bold text-[#1C241E] focus:border-white focus:outline-none"
               />
             </label>
 
             <label className="block space-y-1">
-              <span className="text-xs font-extrabold text-soil-900">
+              <span className="text-xs font-extrabold text-white/90">
                 {t('approval.editDistrict')}
               </span>
               <input
                 type="text"
                 value={district}
                 onChange={(e) => setDistrict(e.target.value)}
-                className="min-h-[48px] w-full rounded-xl border-2 border-soil-200 px-3 py-2 text-sm font-bold text-soil-900 focus:border-leaf-700 focus:outline-none"
+                className="min-h-[48px] w-full rounded-xl border border-white/40 bg-[#F7F5EE] px-3 py-2 text-sm font-bold text-[#1C241E] focus:border-white focus:outline-none"
               />
             </label>
 
             <label className="block space-y-1">
-              <span className="text-xs font-extrabold text-soil-900">
+              <span className="text-xs font-extrabold text-white/90">
                 {t('approval.editArea')}
               </span>
               <input
@@ -310,19 +310,19 @@ export function ApprovalSheet({
                 min="0.5"
                 value={landArea}
                 onChange={(e) => setLandArea(e.target.value)}
-                className="min-h-[48px] w-full rounded-xl border-2 border-soil-200 px-3 py-2 text-sm font-bold text-soil-900 focus:border-leaf-700 focus:outline-none"
+                className="min-h-[48px] w-full rounded-xl border border-white/40 bg-[#F7F5EE] px-3 py-2 text-sm font-bold text-[#1C241E] focus:border-white focus:outline-none"
               />
             </label>
 
             <label className="block space-y-1">
-              <span className="text-xs font-extrabold text-soil-900">
+              <span className="text-xs font-extrabold text-white/90">
                 {t('approval.editNotes')}
               </span>
               <textarea
                 rows={2}
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
-                className="w-full rounded-xl border-2 border-soil-200 px-3 py-2 text-sm font-semibold text-soil-900 focus:border-leaf-700 focus:outline-none"
+                className="w-full rounded-xl border border-white/40 bg-[#F7F5EE] px-3 py-2 text-sm font-semibold text-[#1C241E] focus:border-white focus:outline-none"
               />
             </label>
 

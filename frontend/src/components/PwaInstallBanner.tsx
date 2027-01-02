@@ -36,7 +36,7 @@ export function PwaInstallBanner() {
     <div
       role="region"
       aria-label={t('pwa.installTitle')}
-      className="mx-auto mb-3 flex max-w-md items-center justify-between gap-2 rounded-2xl border-2 border-leaf-700 bg-leaf-50 px-3.5 py-2.5 text-xs shadow-sm"
+      className="mx-auto mb-4 flex w-full items-center justify-between gap-2 rounded-2xl border border-leaf-700/30 bg-leaf-50 px-4 py-2.5 text-xs shadow-sm"
     >
       <div className="min-w-0">
         <div className="font-extrabold text-leaf-900">{t('pwa.installTitle')}</div>

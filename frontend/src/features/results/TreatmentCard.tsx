@@ -63,30 +63,34 @@ export function TreatmentCard({
   const isRainAvoid = diagnosis.sprayWindow?.status === 'avoid';
 
   return (
-    <section className="card-sunlight p-4 space-y-4">
+    <section className="card-frosted p-4 sm:p-5 space-y-4">
       <div className="flex items-start justify-between gap-2">
         <div className="flex items-center gap-2">
-          <Leaf className="h-5 w-5 shrink-0 text-leaf-700" aria-hidden="true" />
-          <h2 className="text-base font-extrabold text-soil-900">
+          <Leaf className="h-5 w-5 shrink-0 text-[#E08A3C]" aria-hidden="true" />
+          <h2 className="text-base font-extrabold text-white">
             {t('results.diagnosisTitle')}
           </h2>
         </div>
-        <ListenButton text={spokenCardText} compact />
+        <ListenButton
+          text={spokenCardText}
+          compact
+          className="border-white/30 bg-white text-[#163F28] hover:bg-[#F7F5EE]"
+        />
       </div>
 
       {realPhotoUrl && (
         <img
           src={realPhotoUrl}
           alt={t('results.farmerPhotoAlt')}
-          className="h-44 w-full rounded-xl border-2 border-soil-200 object-cover"
+          className="h-44 w-full rounded-xl border border-white/25 object-cover"
         />
       )}
 
       <div className="min-w-0">
-        <div className="text-xs font-extrabold uppercase tracking-wide text-leaf-800">
+        <div className="text-xs font-extrabold uppercase tracking-wide text-[#F6D399]">
           {t('results.possibleDiagnosis')}
         </div>
-        <div className="mt-0.5 text-lg font-extrabold leading-snug text-soil-900">
+        <div className="mt-0.5 text-lg font-extrabold leading-snug text-white">
           {diseaseName}
         </div>
         {verifiedCitation ? (
@@ -94,7 +98,7 @@ export function TreatmentCard({
             href={verifiedCitation.source_url}
             target="_blank"
             rel="noopener noreferrer"
-            className="mt-1 inline-flex items-center gap-1 text-xs font-bold text-leaf-800 underline"
+            className="mt-1 inline-flex items-center gap-1 text-xs font-bold text-[#F6D399] underline"
           >
             <span>
               {t('results.sourcePrefix')}: {t('results.sourceIcarKvk')}
@@ -102,7 +106,7 @@ export function TreatmentCard({
             <ExternalLink className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           </a>
         ) : (
-          <div className="mt-1 inline-flex rounded-full border border-sun-600/50 bg-sun-50 px-2.5 py-0.5 text-xs font-bold text-sun-700">
+          <div className="mt-1.5 inline-flex rounded-full border border-[#E08A3C]/50 bg-[#4A2E14]/80 px-2.5 py-0.5 text-xs font-bold text-[#FDECC2]">
             {t('results.aiEstimateConfirmKvk')}
           </div>
         )}
@@ -193,16 +197,16 @@ export function TreatmentCard({
 
       {/* Safe non-chemical first-step care */}
       <div className="space-y-2">
-        <h3 className="text-sm font-extrabold text-soil-900">
+        <h3 className="text-sm font-extrabold text-white">
           {t('results.careStepsTitle')}
         </h3>
         <ul className="space-y-1.5">
           {careSteps.map((step, i) => (
             <li
               key={i}
-              className="flex items-start gap-2 rounded-xl bg-soil-50 px-3 py-2 text-sm font-semibold text-soil-900"
+              className="flex items-start gap-2.5 rounded-xl bg-[#F7F5EE] px-3 py-2.5 text-sm font-semibold text-[#1C241E]"
             >
-              <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-leaf-700 text-xs font-extrabold text-white">
+              <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#163F28] text-xs font-extrabold text-white">
                 {i + 1}
               </span>
               <span>{step}</span>
@@ -212,9 +216,9 @@ export function TreatmentCard({
       </div>
 
       {/* Explicit safety notice: no invented pesticide names or doses */}
-      <div className="flex items-start gap-2 rounded-xl border border-soil-200 bg-soil-50 p-3 text-xs font-semibold text-soil-900/85">
+      <div className="flex items-start gap-2 rounded-xl border border-white/20 bg-white/10 p-3 text-xs font-semibold text-white/90">
         <ShieldAlert
-          className="mt-0.5 h-4 w-4 shrink-0 text-leaf-700"
+          className="mt-0.5 h-4 w-4 shrink-0 text-[#F6D399]"
           aria-hidden="true"
         />
         <p>{t('results.noChemicalNotice')}</p>

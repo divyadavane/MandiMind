@@ -4,8 +4,8 @@
     "tagline": "Voice-first crop advice & mandi profit",
     "online": "Online",
     "offline": "Offline",
-    "modeLive": "LIVE",
-    "modeMock": "MOCK",
+    "modeLive": "Live",
+    "modeMock": "Demo",
     "queuedCount": "{{count}} queued"
   },
   "lang": {
@@ -82,7 +82,8 @@
     "weatherDamageCtaDesc": "For insured farmers affected by hail, cloudburst, or flooding — prepare your details within 72 hours.",
     "weatherDamageCtaButton": "Report weather damage",
     "recentTitle": "Recent checks",
-    "viewAll": "View all"
+    "viewAll": "View all",
+    "eyebrow": "Crop & Mandi Check"
   },
   "cropPicker": {
     "cropLabel": "Choose crop",
@@ -91,15 +92,18 @@
     "quantityLabel": "Quantity to sell (quintals)",
     "quintalsUnit": "quintals",
     "decrease": "Decrease quantity",
-    "increase": "Increase quantity"
+    "increase": "Increase quantity",
+    "estGrossLabel": "Est. gross value (cached sample)",
+    "perQtl": "/qtl"
   },
   "camera": {
     "takePhoto": "Open camera",
     "useSample": "Use sample leaf",
     "retake": "Retake photo",
     "photoReady": "Photo ready",
-    "tip": "Take a close, clear photo of the leaf in daylight.",
-    "compressing": "Compressing photo & stripping EXIF GPS..."
+    "tip": "1 leaf, fill frame, natural daylight",
+    "compressing": "Compressing photo & stripping EXIF GPS...",
+    "uploadPhoto": "Upload photo"
   },
   "voice": {
     "holdOrTap": "Tap to speak",

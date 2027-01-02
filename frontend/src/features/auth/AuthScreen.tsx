@@ -101,8 +101,8 @@ export function AuthScreen() {
   };
 
   return (
-    <div className="min-h-screen bg-soil-50 px-4 py-5">
-      <div className="mx-auto max-w-md space-y-4">
+    <div className="min-h-screen bg-transparent px-5 sm:px-8 py-6">
+      <div className="mx-auto max-w-3xl space-y-5">
         {/* Header + Language Switcher */}
         <header className="rounded-2xl bg-leaf-700 p-4 text-white shadow-sm space-y-3">
           <div className="flex items-center justify-between gap-2">

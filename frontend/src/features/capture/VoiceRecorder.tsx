@@ -257,29 +257,29 @@ export function VoiceRecorder({
             onClick={handleMicToggle}
             aria-pressed={isRecording}
             aria-label={isRecording ? t('voice.listening') : t('voice.holdOrTap')}
-            className={`relative flex h-24 w-24 flex-col items-center justify-center rounded-full border-4 text-white shadow-md transition-transform active:scale-95 ${
+            className={`relative flex h-20 w-20 flex-col items-center justify-center rounded-full border-2 text-white shadow-md transition-colors active:scale-95 ${
               isRecording
-                ? 'border-red-900 bg-red-700'
-                : 'border-leaf-800 bg-leaf-700 hover:bg-leaf-800'
+                ? 'border-red-300 bg-red-700'
+                : 'border-white/30 bg-[#163F28] hover:bg-[#0F2D1C]'
             }`}
           >
             {isRecording ? (
-              <Square className="h-9 w-9 fill-current" aria-hidden="true" />
+              <Square className="h-8 w-8 fill-current" aria-hidden="true" />
             ) : (
-              <Mic className="h-10 w-10" aria-hidden="true" />
+              <Mic className="h-8 w-8" aria-hidden="true" />
             )}
           </button>
         </div>
 
         <div className="text-center">
-          <div className="text-base font-extrabold text-soil-900">
+          <div className="text-base font-extrabold text-white">
             {isRecording
               ? `${t('voice.listening')} (${formatDuration(seconds)} / 1:00)`
               : audioUrl
                 ? `${t('voice.recorded')} (${formatDuration(recordedDuration)})`
                 : t('voice.holdOrTap')}
           </div>
-          <div className="mt-0.5 text-xs font-semibold text-soil-900/70">
+          <div className="mt-0.5 text-xs font-semibold text-white/75">
             {t('voice.maxLimit')}
           </div>
         </div>
@@ -288,7 +288,7 @@ export function VoiceRecorder({
       {errorKey && (
         <div
           role="alert"
-          className="flex items-start gap-2 rounded-xl border-2 border-red-700/40 bg-red-50 p-3 text-xs font-bold text-red-900"
+          className="flex items-start gap-2 rounded-xl border border-red-400/50 bg-red-950/80 p-3 text-xs font-bold text-red-100"
         >
           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
           <p>{t(errorKey)}</p>
@@ -296,7 +296,7 @@ export function VoiceRecorder({
       )}
 
       {audioUrl && !isRecording && (
-        <div className="rounded-xl border-2 border-leaf-600/40 bg-leaf-50 p-3 space-y-2.5">
+        <div className="rounded-xl border border-white/40 bg-[#F7F5EE] p-3 text-[#1C241E] space-y-2.5">
           <div className="flex items-center gap-2 text-sm font-extrabold text-leaf-800">
             <CheckCircle2 className="h-5 w-5 shrink-0" aria-hidden="true" />
             <span>
@@ -375,7 +375,7 @@ export function VoiceRecorder({
         <button
           type="button"
           onClick={() => setShowTyping((v) => !v)}
-          className="touch-target inline-flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-bold text-leaf-800 underline-offset-2 hover:bg-soil-100"
+          className="touch-target inline-flex items-center gap-2 rounded-xl border border-white/20 bg-white/10 px-3.5 py-2 text-xs font-bold text-white transition-colors hover:bg-white/20"
         >
           <Keyboard className="h-4 w-4" aria-hidden="true" />
           <span>{showTyping ? t('voice.hideType') : t('voice.typeToggle')}</span>
@@ -388,7 +388,7 @@ export function VoiceRecorder({
           value={recordedText ?? ''}
           onChange={(e) => onVoiceChange(e.target.value || null)}
           placeholder={t('voice.typePlaceholder')}
-          className="w-full rounded-xl border-2 border-soil-200 bg-white p-3 text-sm font-medium text-soil-900 focus:border-leaf-700 focus:outline-none"
+          className="w-full rounded-xl border border-white/40 bg-[#F7F5EE] p-3 text-sm font-medium text-[#1C241E] placeholder:text-[#536055] focus:border-white focus:outline-none"
         />
       )}
     </div>

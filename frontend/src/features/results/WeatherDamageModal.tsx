@@ -147,7 +147,7 @@ export function WeatherDamageModal() {
       aria-modal="true"
       aria-labelledby="damage-modal-title"
     >
-      <div className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-2xl border-2 border-sun-700 bg-white p-4 shadow-xl space-y-4">
+      <div className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-2xl border border-soil-200 bg-white p-5 sm:p-6 shadow-xl space-y-4">
         <div className="flex items-start justify-between gap-2">
           <div className="flex items-start gap-2">
             <CloudRainWind

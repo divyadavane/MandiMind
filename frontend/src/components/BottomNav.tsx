@@ -18,9 +18,9 @@ export function BottomNav() {
   return (
     <nav
       aria-label="Primary navigation"
-      className="fixed bottom-0 left-0 right-0 z-30 border-t-2 border-soil-200 bg-white shadow-[0_-2px_10px_rgba(0,0,0,0.06)]"
+      className="fixed bottom-4 left-1/2 -translate-x-1/2 z-30 w-[calc(100%-2rem)] max-w-2xl"
     >
-      <div className="mx-auto grid max-w-md grid-cols-4 px-1 py-1">
+      <div className="grid grid-cols-4 gap-1 rounded-2xl border border-white/40 bg-[#DCE8DF]/90 p-1.5 shadow-lg backdrop-blur-md">
         {TABS.map(({ id, labelKey, Icon }) => {
           const isActive = activeTab === id;
           return (
@@ -29,18 +29,18 @@ export function BottomNav() {
               type="button"
               onClick={() => setActiveTab(id)}
               aria-current={isActive ? 'page' : undefined}
-              className={`flex min-h-[56px] flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1.5 text-xs font-bold transition-colors ${
+              className={`flex min-h-[52px] flex-col items-center justify-center gap-0.5 rounded-xl px-1.5 py-1.5 text-xs font-bold transition-all ${
                 isActive
-                  ? 'bg-leaf-50 text-leaf-800'
-                  : 'text-soil-900/75 hover:bg-soil-50'
+                  ? 'bg-[#163F28] text-white shadow-sm'
+                  : 'text-[#1C241E]/85 hover:bg-white/50 hover:text-[#163F28]'
               }`}
             >
               <Icon
-                className={`h-5 w-5 ${isActive ? 'text-leaf-700' : 'text-soil-900/70'}`}
-                strokeWidth={isActive ? 2.5 : 2}
+                className={`h-5 w-5 ${isActive ? 'text-white' : 'text-[#1C241E]/80'}`}
+                strokeWidth={isActive ? 2.4 : 2}
                 aria-hidden="true"
               />
-              <span className="truncate">{t(labelKey)}</span>
+              <span className="truncate whitespace-nowrap">{t(labelKey)}</span>
             </button>
           );
         })}

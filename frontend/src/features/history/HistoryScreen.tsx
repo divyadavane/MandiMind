@@ -107,9 +107,9 @@ export function HistoryScreen({ onRunQueuedSession }: HistoryScreenProps) {
       {/* Weather Damage Reports (only created via "Report weather damage") */}
       <section className="space-y-3">
         <div className="flex items-center justify-between gap-2">
-          <h2 className="flex items-center gap-2 text-base font-extrabold text-soil-900">
+          <h2 className="flex items-center gap-2 text-base font-extrabold text-white drop-shadow-sm">
             <CloudRainWind
-              className="h-5 w-5 text-sun-700"
+              className="h-5 w-5 text-[#E08A3C]"
               aria-hidden="true"
             />
             {t('history.damageReportsTitle')}
@@ -117,7 +117,7 @@ export function HistoryScreen({ onRunQueuedSession }: HistoryScreenProps) {
           <button
             type="button"
             onClick={openDamageModal}
-            className="min-h-[44px] rounded-xl border-2 border-sun-700 bg-sun-50 px-3 py-1.5 text-xs font-extrabold text-sun-700"
+            className="min-h-[44px] rounded-xl border border-white/30 bg-[#C86D2D] px-3 py-1.5 text-xs font-extrabold text-white shadow-sm hover:bg-[#9E4F1B]"
           >
             + {t('home.weatherDamageCtaButton')}
           </button>
@@ -141,8 +141,8 @@ export function HistoryScreen({ onRunQueuedSession }: HistoryScreenProps) {
 
       {/* Past Crop Checks */}
       <section className="space-y-3">
-        <h2 className="flex items-center gap-2 text-base font-extrabold text-soil-900">
-          <History className="h-5 w-5 text-leaf-700" aria-hidden="true" />
+        <h2 className="flex items-center gap-2 text-base font-extrabold text-white drop-shadow-sm">
+          <History className="h-5 w-5 text-[#F6D399]" aria-hidden="true" />
           {t('history.title')}
         </h2>
 

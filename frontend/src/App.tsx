@@ -132,18 +132,65 @@ export function App() {
   };
 
   if (!authUser) {
-    return <AuthScreen />;
+    return (
+      <div className="relative min-h-screen">
+        <div
+          aria-hidden="true"
+          className="fixed inset-0 -z-20 bg-cover bg-center bg-no-repeat"
+          style={{ backgroundImage: "url('/images/field-bg.jpg')" }}
+        />
+        <div
+          aria-hidden="true"
+          className="fixed inset-0 -z-10"
+          style={{
+            background:
+              'linear-gradient(180deg, rgba(16,38,24,0.42) 0%, rgba(16,38,24,0.58) 100%)',
+          }}
+        />
+        <AuthScreen />
+      </div>
+    );
   }
 
   if (!consentAccepted) {
-    return <WelcomeScreen />;
+    return (
+      <div className="relative min-h-screen">
+        <div
+          aria-hidden="true"
+          className="fixed inset-0 -z-20 bg-cover bg-center bg-no-repeat"
+          style={{ backgroundImage: "url('/images/field-bg.jpg')" }}
+        />
+        <div
+          aria-hidden="true"
+          className="fixed inset-0 -z-10"
+          style={{
+            background:
+              'linear-gradient(180deg, rgba(16,38,24,0.42) 0%, rgba(16,38,24,0.58) 100%)',
+          }}
+        />
+        <WelcomeScreen />
+      </div>
+    );
   }
 
   return (
-    <div className="min-h-screen bg-soil-50 text-soil-900 pb-24">
+    <div className="relative min-h-screen text-white pb-32">
+      <div
+        aria-hidden="true"
+        className="fixed inset-0 -z-20 bg-cover bg-center bg-no-repeat"
+        style={{ backgroundImage: "url('/images/field-bg.jpg')" }}
+      />
+      <div
+        aria-hidden="true"
+        className="fixed inset-0 -z-10"
+        style={{
+          background:
+            'linear-gradient(180deg, rgba(16,38,24,0.42) 0%, rgba(16,38,24,0.58) 100%)',
+        }}
+      />
       <TopBar />
 
-      <main className="mx-auto max-w-md px-3 py-4">
+      <main className="mx-auto w-full max-w-3xl px-5 sm:px-8 py-6">
         <PwaInstallBanner />
         {analyzingSession ? (
           <LiveAnalysisScreen

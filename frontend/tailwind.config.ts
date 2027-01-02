@@ -6,6 +6,7 @@ const config: Config = {
     extend: {
       fontFamily: {
         sans: [
+          '"Plus Jakarta Sans"',
           '"Noto Sans Devanagari"',
           'system-ui',
           '-apple-system',
@@ -17,23 +18,25 @@ const config: Config = {
       },
       colors: {
         soil: {
-          50: '#F7F8F3',
-          100: '#ECEFE4',
-          200: '#D6DEC7',
-          900: '#162114',
+          50: '#F7F5EE',
+          100: '#EFECE2',
+          200: '#E5E0D5',
+          600: '#536055',
+          700: '#3D483F',
+          900: '#1C241E',
         },
         leaf: {
-          50: '#EDF8F0',
-          100: '#D3F0DB',
-          600: '#176B3A',
-          700: '#12552E',
-          800: '#0D4022',
+          50: '#EEF5F0',
+          100: '#DCEBE1',
+          600: '#1E5235',
+          700: '#163F28',
+          800: '#0F2D1C',
         },
         sun: {
-          50: '#FFF8E6',
-          100: '#FDECC2',
-          600: '#B45309',
-          700: '#92400E',
+          50: '#FDF6EB',
+          100: '#FAE8C8',
+          600: '#C86D2D',
+          700: '#9E4F1B',
         },
       },
     },

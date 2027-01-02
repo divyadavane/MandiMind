@@ -81,7 +81,7 @@ export function SettingsScreen() {
 
   return (
     <div className="space-y-4">
-      <h2 className="text-lg font-extrabold text-soil-900">
+      <h2 className="text-xl font-extrabold text-white drop-shadow-sm">
         {t('settings.title')}
       </h2>
 

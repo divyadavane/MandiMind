@@ -42,8 +42,8 @@ export function WelcomeScreen() {
   };
 
   return (
-    <div className="min-h-screen bg-soil-50 px-4 py-6">
-      <div className="mx-auto max-w-md space-y-5">
+    <div className="min-h-screen bg-transparent px-5 sm:px-8 py-6">
+      <div className="mx-auto max-w-3xl space-y-5">
         <header className="rounded-2xl bg-leaf-700 p-5 text-white shadow-sm">
           <div className="flex items-start justify-between gap-3">
             <div className="flex items-center gap-3">

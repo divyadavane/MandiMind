@@ -138,17 +138,17 @@ export function ResultsScreen() {
 
   if (!session || !session.diagnosis || !session.mandiComparison) {
     return (
-      <section className="card-sunlight p-6 text-center space-y-3">
-        <h2 className="text-lg font-extrabold text-soil-900">
+      <section className="card-frosted p-6 text-center space-y-3">
+        <h2 className="text-lg font-extrabold text-white">
           {t('results.emptyTitle')}
         </h2>
-        <p className="text-sm font-medium text-soil-900/75">
+        <p className="text-sm font-medium text-white/80">
           {t('results.emptyDesc')}
         </p>
         <button
           type="button"
           onClick={() => setActiveTab('home')}
-          className="touch-target mx-auto inline-flex items-center justify-center rounded-xl bg-leaf-700 px-5 py-3 text-sm font-extrabold text-white"
+          className="touch-target mx-auto inline-flex items-center justify-center rounded-xl border border-white/25 bg-[#163F28] px-5 py-3 text-sm font-extrabold text-white hover:bg-[#0F2D1C]"
         >
           {t('results.goHome')}
         </button>
@@ -322,7 +322,7 @@ export function ResultsScreen() {
             <button
               type="button"
               onClick={() => setShowTrace((v) => !v)}
-              className="touch-target flex w-full items-center justify-between rounded-xl border-2 border-soil-200 bg-white px-4 py-3 text-sm font-extrabold text-soil-900"
+              className="touch-target flex w-full items-center justify-between rounded-xl border border-white/25 bg-[#2B3A2E]/65 px-4 py-3 text-sm font-extrabold text-white backdrop-blur-md"
             >
               <span>
                 {showTrace
@@ -365,17 +365,17 @@ export function ResultsScreen() {
       )}
 
       {/* Explicit separate weather-damage entry (NEVER triggered by disease diagnosis) */}
-      <section className="rounded-2xl border-2 border-sun-600/50 bg-sun-50 p-4 space-y-2.5">
+      <section className="rounded-2xl border border-[#E08A3C]/45 bg-[#3D2816]/75 p-4 text-white shadow-xl backdrop-blur-md space-y-2.5">
         <div className="flex items-start gap-2">
           <CloudRainWind
-            className="mt-0.5 h-5 w-5 shrink-0 text-sun-700"
+            className="mt-0.5 h-5 w-5 shrink-0 text-[#E08A3C]"
             aria-hidden="true"
           />
           <div>
-            <h3 className="text-sm font-extrabold text-soil-900">
+            <h3 className="text-sm font-extrabold text-white">
               {t('results.weatherDamageFooterTitle')}
             </h3>
-            <p className="mt-0.5 text-xs font-medium text-soil-900/80">
+            <p className="mt-0.5 text-xs font-medium text-white/80">
               {t('results.weatherDamageFooterDesc')}
             </p>
           </div>
@@ -383,7 +383,7 @@ export function ResultsScreen() {
         <button
           type="button"
           onClick={openDamageModal}
-          className="touch-target flex w-full items-center justify-center gap-2 rounded-xl border-2 border-sun-700 bg-white px-4 py-2.5 text-sm font-extrabold text-sun-700 hover:bg-sun-100"
+          className="touch-target flex w-full items-center justify-center gap-2 rounded-xl border border-white/20 bg-[#C86D2D] px-4 py-2.5 text-sm font-extrabold text-white hover:bg-[#9E4F1B]"
         >
           <CloudRainWind className="h-4 w-4" aria-hidden="true" />
           <span>{t('results.weatherDamageFooterBtn')}</span>
@@ -393,7 +393,7 @@ export function ResultsScreen() {
       <button
         type="button"
         onClick={() => setActiveTab('home')}
-        className="flex min-h-[56px] w-full items-center justify-center gap-2 rounded-2xl border-2 border-leaf-700 bg-leaf-50 px-5 py-3 text-base font-extrabold text-leaf-800 hover:bg-leaf-100"
+        className="flex min-h-[56px] w-full items-center justify-center gap-2 rounded-2xl border border-white/25 bg-[#163F28] px-5 py-3 text-base font-extrabold text-white shadow-lg hover:bg-[#0F2D1C]"
       >
         <PlusCircle className="h-5 w-5" aria-hidden="true" />
         <span>{t('results.newCheckButton')}</span>

@@ -39,23 +39,27 @@ export function MarginTable({ comparison }: MarginTableProps) {
     : t('results.mandiTitle');
 
   return (
-    <section className="card-sunlight p-4 space-y-3.5">
+    <section className="card-frosted p-4 sm:p-5 space-y-3.5">
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <div className="flex items-center gap-2">
-            <Store className="h-5 w-5 shrink-0 text-leaf-700" aria-hidden="true" />
-            <h2 className="text-base font-extrabold text-soil-900">
+            <Store className="h-5 w-5 shrink-0 text-[#E08A3C]" aria-hidden="true" />
+            <h2 className="text-base font-extrabold text-white">
               {t('results.mandiTitle')}
             </h2>
           </div>
-          <p className="mt-1 text-xs font-semibold text-soil-900/75">
+          <p className="mt-1 text-xs font-semibold text-white/80">
             {t('results.mandiSubtitle', {
               qty: comparison.quantityQuintals,
               crop: t(`cropPicker.${comparison.crop}`),
             })}
           </p>
         </div>
-        <ListenButton text={spokenSummary} compact />
+        <ListenButton
+          text={spokenSummary}
+          compact
+          className="border-white/30 bg-white text-[#163F28] hover:bg-[#F7F5EE]"
+        />
       </div>
 
       {/* Sample / 7-day fallback / Live freshness badge */}
@@ -90,10 +94,10 @@ export function MarginTable({ comparison }: MarginTableProps) {
           return (
             <div
               key={row.id}
-              className={`rounded-xl border-2 p-3.5 space-y-2 ${
+              className={`rounded-xl border p-3.5 text-[#1C241E] space-y-2 ${
                 isBest
-                  ? 'border-leaf-700 bg-leaf-50/70'
-                  : 'border-soil-200 bg-white'
+                  ? 'border-[#163F28] bg-[#F7F5EE] ring-2 ring-[#E08A3C]'
+                  : 'border-white/40 bg-[#F7F5EE]/95'
               }`}
             >
               <div className="flex items-start justify-between gap-2">

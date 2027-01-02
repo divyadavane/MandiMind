@@ -41,8 +41,8 @@ export function FeedbackCard({ sessionId, crop }: FeedbackCardProps) {
 
   if (savedFeedback) {
     return (
-      <section className="rounded-2xl border-2 border-leaf-600/40 bg-leaf-50 p-4">
-        <div className="flex items-center gap-2 text-sm font-extrabold text-leaf-800">
+      <section className="card-frosted p-4">
+        <div className="flex items-center gap-2 text-sm font-extrabold text-[#F6D399]">
           <CheckCircle2 className="h-5 w-5 shrink-0" aria-hidden="true" />
           <span>{t('feedback.thankYou')}</span>
         </div>
@@ -94,13 +94,13 @@ export function FeedbackCard({ sessionId, crop }: FeedbackCardProps) {
   };
 
   return (
-    <section className="card-sunlight p-4 space-y-3">
+    <section className="card-frosted p-4 sm:p-5 space-y-3">
       <div className="flex items-center gap-2">
         <MessageSquareHeart
-          className="h-5 w-5 shrink-0 text-leaf-700"
+          className="h-5 w-5 shrink-0 text-[#E08A3C]"
           aria-hidden="true"
         />
-        <h2 className="text-base font-extrabold text-soil-900">
+        <h2 className="text-base font-extrabold text-white">
           {t('feedback.title')}
         </h2>
       </div>
@@ -110,7 +110,7 @@ export function FeedbackCard({ sessionId, crop }: FeedbackCardProps) {
           type="button"
           disabled={submitting}
           onClick={handleYes}
-          className="flex min-h-[52px] items-center justify-center gap-2 rounded-xl border-2 border-leaf-700 bg-leaf-50 px-4 py-2.5 text-sm font-extrabold text-leaf-800 hover:bg-leaf-100 disabled:opacity-60"
+          className="flex min-h-[52px] items-center justify-center gap-2 rounded-xl border border-white/30 bg-[#163F28] px-4 py-2.5 text-sm font-extrabold text-white hover:bg-[#0F2D1C] disabled:opacity-60"
         >
           {submitting && !showNoForm ? (
             <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />
@@ -128,10 +128,10 @@ export function FeedbackCard({ sessionId, crop }: FeedbackCardProps) {
             setErrorMsg(null);
           }}
           aria-expanded={showNoForm}
-          className={`flex min-h-[52px] items-center justify-center gap-2 rounded-xl border-2 px-4 py-2.5 text-sm font-extrabold transition-colors disabled:opacity-60 ${
+          className={`flex min-h-[52px] items-center justify-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-extrabold transition-colors disabled:opacity-60 ${
             showNoForm
-              ? 'border-sun-700 bg-sun-600 text-white'
-              : 'border-soil-200 bg-white text-soil-900 hover:bg-soil-50'
+              ? 'border-white/40 bg-[#C86D2D] text-white'
+              : 'border-white/25 bg-white/15 text-white hover:bg-white/25'
           }`}
         >
           <ThumbsDown className="h-5 w-5 shrink-0" aria-hidden="true" />
@@ -140,7 +140,7 @@ export function FeedbackCard({ sessionId, crop }: FeedbackCardProps) {
       </div>
 
       {showNoForm && (
-        <div className="space-y-3 rounded-xl border border-soil-200 bg-soil-50 p-3">
+        <div className="space-y-3 rounded-xl border border-white/35 bg-[#F7F5EE] p-3 text-[#1C241E]">
           <div className="text-xs font-extrabold text-soil-900">
             {t('feedback.reasonPrompt')}
           </div>
@@ -214,7 +214,7 @@ export function FeedbackCard({ sessionId, crop }: FeedbackCardProps) {
         </div>
       )}
 
-      <p className="text-[11px] font-semibold text-soil-900/65">
+      <p className="text-[11px] font-semibold text-white/70">
         {t('feedback.privacyNote')}
       </p>
     </section>

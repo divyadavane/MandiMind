@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Bell, Sprout, Wifi, WifiOff } from 'lucide-react';
+import { Bell, Sprout } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useAppStore } from '../store/useAppStore';
 import { FarmWatchModal } from '../features/farmwatch/FarmWatchModal';
@@ -22,42 +22,38 @@ export function TopBar() {
   const [farmWatchOpen, setFarmWatchOpen] = useState(false);
   const [inboxCount, setInboxCount] = useState(0);
 
+  const statusDotClass = offlineMode
+    ? 'bg-[#E08A3C]'
+    : useMockMode
+      ? 'bg-amber-400'
+      : 'bg-emerald-400';
+
+  const statusLabel = offlineMode
+    ? t('app.offline')
+    : `${t('app.online')} · ${useMockMode ? t('app.modeMock') : t('app.modeLive')}`;
+
   return (
-    <header className="sticky top-0 z-30 border-b-2 border-leaf-800 bg-leaf-700 text-white shadow-sm">
-      <div className="mx-auto flex max-w-md items-center justify-between gap-2 px-3 py-2.5">
-        <div className="flex min-w-0 items-center gap-2">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/15">
-            <Sprout className="h-6 w-6 text-sun-100" aria-hidden="true" />
+    <header className="sticky top-0 z-30 border-b border-white/15 bg-[#163F28]/95 text-white shadow-md backdrop-blur-md">
+      <div className="mx-auto flex w-full max-w-3xl items-center justify-between gap-2.5 px-5 sm:px-8 py-2.5">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/20 bg-white/10">
+            <Sprout className="h-5 w-5 text-[#F6D399]" aria-hidden="true" />
           </div>
           <div className="min-w-0">
-            <h1 className="truncate text-base font-extrabold leading-tight tracking-tight">
+            <h1
+              translate="no"
+              className="notranslate truncate text-base font-extrabold leading-tight tracking-tight text-white"
+            >
               {t('app.name')}
             </h1>
-            <div className="mt-0.5 flex items-center gap-1.5 text-xs font-semibold">
-              {offlineMode ? (
-                <span className="inline-flex items-center gap-1 rounded-full bg-sun-600 px-2 py-0.5 text-white">
-                  <WifiOff className="h-3.5 w-3.5" aria-hidden="true" />
-                  {t('app.offline')}
-                </span>
-              ) : (
-                <span className="inline-flex items-center gap-1 text-leaf-100">
-                  <Wifi className="h-3.5 w-3.5" aria-hidden="true" />
-                  {t('app.online')}
-                </span>
-              )}
-              {!offlineMode && (
-                <span
-                  className={`rounded-full px-2 py-0.5 text-[11px] font-extrabold ${
-                    useMockMode
-                      ? 'bg-sun-600/90 text-white'
-                      : 'bg-emerald-400/25 text-emerald-100 border border-emerald-300/40'
-                  }`}
-                >
-                  {useMockMode ? t('app.modeMock') : t('app.modeLive')}
-                </span>
-              )}
+            <div className="mt-0.5 flex items-center gap-1.5 text-[11px] font-semibold text-white/85">
+              <span
+                className={`h-2 w-2 shrink-0 rounded-full ${statusDotClass}`}
+                aria-hidden="true"
+              />
+              <span className="truncate">{statusLabel}</span>
               {queuedCount > 0 && (
-                <span className="rounded-full bg-white/20 px-2 py-0.5 text-white">
+                <span className="rounded-md bg-white/15 px-1.5 py-0.5 text-[10px] font-bold text-white">
                   {t('app.queuedCount', { count: queuedCount })}
                 </span>
               )}
@@ -70,11 +66,11 @@ export function TopBar() {
             type="button"
             onClick={() => setFarmWatchOpen(true)}
             aria-label={t('farmWatch.title')}
-            className="relative flex h-11 w-11 items-center justify-center rounded-xl bg-leaf-800 text-sun-100 hover:bg-leaf-900"
+            className="relative flex h-10 w-10 items-center justify-center rounded-xl border border-white/15 bg-[#0F2D1C]/80 text-white transition-colors hover:bg-[#0F2D1C]"
           >
-            <Bell className="h-5 w-5" aria-hidden="true" />
+            <Bell className="h-[18px] w-[18px]" aria-hidden="true" />
             {inboxCount > 0 && (
-              <span className="absolute -right-1 -top-1 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-sun-600 px-1 text-[10px] font-extrabold text-white">
+              <span className="absolute -right-1 -top-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#C86D2D] px-1 text-[10px] font-extrabold text-white">
                 {inboxCount}
               </span>
             )}
@@ -82,7 +78,7 @@ export function TopBar() {
 
           <nav
             aria-label={t('lang.selectLabel')}
-            className="flex shrink-0 items-center rounded-xl bg-leaf-800 p-1"
+            className="flex shrink-0 items-center rounded-xl border border-white/15 bg-[#0F2D1C]/90 p-0.5"
           >
             {LANGS.map((l) => {
               const active = currentLang === l.code;
@@ -91,10 +87,10 @@ export function TopBar() {
                   key={l.code}
                   type="button"
                   onClick={() => void i18n.changeLanguage(l.code)}
-                  className={`min-h-[40px] min-w-[36px] rounded-lg px-1.5 text-xs font-bold transition-colors ${
+                  className={`min-h-[36px] min-w-[34px] rounded-lg px-2 text-xs font-bold transition-colors ${
                     active
-                      ? 'bg-white text-leaf-800 shadow-sm'
-                      : 'text-leaf-100 hover:bg-leaf-700'
+                      ? 'bg-white text-[#163F28] shadow-sm'
+                      : 'text-white/85 hover:bg-white/10 hover:text-white'
                   }`}
                   aria-pressed={active}
                 >
